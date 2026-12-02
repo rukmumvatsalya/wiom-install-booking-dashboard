@@ -3463,9 +3463,10 @@ dash.draw('gl_resched', (box) => {
     what: 'Customers who asked in chat for a different install date, sooner or later, and whose booking was then cancelled.',
     big: glN(r.cancelled), bigLbl: `cancelled in ${r.month} (baseline) · goal ${glN(goal)} a month or fewer`, done: 0,
     capL: `November ${glN(r.cancelled)}`, capR: `Goal ${glN(goal)} (−50%)`,
-    meta: [['Asked to change the date, November', `${glN(r.asked)} customers`], ['Got the net anyway (sorted it out on a call)', glN(r.installed)],
-      ['Still waiting', glN(r.waiting)], ['Cancelled: wanted it sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`],
-      ['Share of all November cancellations', glPct(r.cancelled / r.all_cancels, 0)]],
+    meta: [['Asked in chat to change the date, November', `${glN(r.asked)} customers`],
+      ['  → Booking cancelled (this goal)', glN(r.cancelled)], ['  → Got the net anyway (sorted it out on a call)', glN(r.installed)], ['  → Still waiting', glN(r.waiting)],
+      [`The ${glN(r.cancelled)} cancelled wanted it: sooner · later · unclear`, `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`],
+      ['Share of all November cancellations', `${glPct(r.cancelled / r.all_cancels, 0)} (${glN(r.cancelled)} of ${glN(r.all_cancels)})`]],
   });
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const wrap = el('div', 'gl-rel');
