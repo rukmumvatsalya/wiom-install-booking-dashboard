@@ -610,6 +610,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
       </dl>
       <a class="st-nav-a" href="#sec-j6">See screen by screen and design ↓</a>
     </article>
+    <article class="st-card" id="card-callicon" data-draw="ft_calls" data-source="gl_calls_release"></article>
   </section>
 
   <nav class="st-nav" aria-label="Sections">
@@ -3049,6 +3050,32 @@ const glCallsRelease = () => {
   wrap.append(el('p', 'gl-rel-note', `Goal: ${glN(Math.round(GL_BASE.target_calls / 30))} calls a day (${glN(GL_BASE.target_calls)} a month). The release day itself is left out, and so is today. Read the first week with care: the change only counts customers whose app has the new build.`));
   return wrap;
 };
+// Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
+dash.draw('ft_calls', (box) => {
+  box.replaceChildren();
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const f = d3.utcFormat('%-d %b %Y'), p = d3.utcParse('%Y-%m-%d');
+  const top = el('div', 'st-card-top'); top.append(el('span', 'st-id', 'GROW-288'), el('span', 'st-pill live', 'Live'));
+  box.append(top, el('h3', null, 'Chat call icon opens the net status'),
+    el('p', 'st-card-what', 'A tap on the call icon in chat shows “आपके नेट का स्टेटस”: booked day, engineer and one number to call, before anyone is called. Measured on Goal 2, calls to Wiom per day, not the 90% rate.'));
+  const d = glData('gl_calls_release')[0];
+  const n0 = (v) => (v == null ? '—' : `${glN(Math.round(v))}/day`);
+  const big = el('div', 'st-big');
+  big.append(el('span', 'st-big-num st-num', d && d.days ? n0(d.after_wiom) : '—'), el('span', 'st-big-lbl', d && d.days ? 'calls to Wiom since release' : 'calls to Wiom since release · first full day 3 Dec'));
+  box.append(big, el('p', 'st-dayn', `Released ${f(p(GL_CALLS_REL))}${d ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} of data` : ''}`));
+  const meta = el('dl', 'st-meta');
+  const row = (k, v) => meta.append(el('dt', null, k), el('dd', 'st-num', v));
+  if (!d) row('Numbers', dash.data('gl_calls_release').status === 'error' ? 'Couldn’t load' : 'Loading…');
+  else {
+    row(`Before: ${d.before_days} days pre-release`, n0(d.before_wiom));
+    row('Change since release', d.change == null ? '—' : glSigned(d.change));
+    row('Share to the engineer, before → since', `${glPct(d.before_share, 0)} → ${d.days ? glPct(d.after_share, 0) : '—'}`);
+    row('Goal', `${glN(Math.round(GL_BASE.target_calls / 30))}/day`);
+  }
+  const a = el('a', 'st-nav-a', 'See it on Goal 2 in Goals →'); a.href = '#';
+  a.addEventListener('click', (e) => { e.preventDefault(); dash.setParams({ tab: 'goals' }); });
+  box.append(meta, a);
+});
 const glCard = (box, o) => {
   box.replaceChildren();
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
