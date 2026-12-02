@@ -1,8 +1,9 @@
 {
- "generated_at": "2026-12-02T10:04:48.868Z",
+ "generated_at": "2026-12-02T10:42:57.214Z",
  "files": {
   "booking_events|booking_since=2026-11-04": "booking_events-35ef665b15.json",
   "booking_install|": "booking_install-6e25e0e024.json",
+  "booking_loss|": "booking_loss-2cd1f3acbe.json",
   "builds|st_since=2026-11-17": "builds-fbd1f1678b.json",
   "feature_events|st_since=2026-11-17|survey_release=2026-11-17|tv_release=2026-11-17": "feature_events-ed08873efa.json",
   "freshness|": "freshness-7803a2860e.json",
