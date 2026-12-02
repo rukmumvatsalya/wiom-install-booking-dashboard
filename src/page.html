@@ -352,6 +352,33 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .fw-tag.none { background: var(--w-neg-tint); color: var(--w-neg); }
 </style>
 <style>
+/* Booking to install funnel */
+.bi-range { display: flex; flex-wrap: wrap; gap: 8px; }
+.bi-range button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--w-border2); background: var(--w-card); color: var(--w-ink2); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.bi-range button[aria-pressed="true"] { background: var(--w-brand); border-color: var(--w-brand); color: #fff; }
+.bi-range button:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
+.bi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.bi-kpi { background: var(--w-card); border: 1px solid var(--w-border); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; min-width: 0; }
+.bi-kpi span { font-size: 12px; font-weight: 600; color: var(--w-ink2); }
+.bi-kpi b { font-size: 26px; line-height: 32px; font-weight: 700; }
+.bi-kpi small { font-size: 12px; color: var(--w-ink2); }
+.bi-kpi.main b { color: var(--w-brand); }
+.bi-steps { display: grid; gap: 10px; }
+.bi-step { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) 140px; gap: 12px; align-items: center; }
+.bi-step-lab b { display: block; font-size: 14px; line-height: 20px; }
+.bi-step-lab small { font-size: 12px; color: var(--w-ink2); }
+.bi-track { height: 30px; border-radius: 8px; background: var(--w-subtle); overflow: hidden; }
+.bi-fill { height: 100%; border-radius: 8px; background: var(--w-brand); }
+.bi-step.last .bi-fill { background: var(--w-pos); }
+.bi-step-val { text-align: right; display: grid; }
+.bi-step-val b { font-size: 15px; }
+.bi-step-val small { font-size: 12px; color: var(--w-ink2); }
+.bi-step-val small.lose { color: var(--w-neg); }
+.bi-out .bi-fill { background: var(--w-ink3); }
+.bi-out .bi-step.open .bi-fill { background: var(--w-info); }
+.bi-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--w-ink2); }
+.bi-table td.prog, .bi-table td.prog small { color: var(--w-ink3); }
+@media (max-width: 640px) { .bi-step { grid-template-columns: minmax(0, 1fr) 104px; } .bi-track { grid-column: 1 / -1; grid-row: 2; } }
 .dtabs { --t-brand: #D9008D; --t-ink: #161021; --t-ink2: #5C5570; --t-border: #E8E4F0; --t-card: #FFFFFF; --t-bg: #FAF9FC;
   display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; background: var(--t-card); border: 1px solid var(--t-border); border-radius: 999px; width: fit-content; max-width: 100%; overflow-x: auto;
   font-family: "Noto Sans", "Noto Sans Devanagari", system-ui, sans-serif; color-scheme: light; }
@@ -367,6 +394,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 <div class="dtabs" role="tablist" aria-label="Dashboard">
   <button type="button" role="tab" data-tab="goals" data-draw="tabbtn" data-label="Goals"></button>
   <button type="button" role="tab" data-tab="funnel" data-draw="tabbtn" data-label="Install to booking funnel"></button>
+  <button type="button" role="tab" data-tab="install" data-draw="tabbtn" data-label="Booking to install funnel"></button>
   <button type="button" role="tab" data-tab="features" data-draw="tabbtn" data-label="Features shipped"></button>
   <button type="button" role="tab" data-tab="futwork" data-draw="tabbtn" data-label="Futwork calls"></button>
 </div>
@@ -524,6 +552,51 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
       <li>Today’s flow (J5) asks for the date before the address. When J6 goes live its customers see the address first; the order here stays J5’s.</li>
       <li>The warehouse runs about a day behind the app, and install days younger than the window are still counting.</li>
       <li>“Earlier installs” on the fee-paid and booked cards: customers who paid the booking fee between “Installed from” and yesterday but installed the app before that date (or no install was seen). They are counted by payment day from the backend booking records, kept apart from the install funnel, and include existing customers.</li>
+    </ul>
+  </details>
+</div>
+
+<div class="st bi" data-panel="install">
+  <header class="st-head">
+    <p class="st-eyebrow">Booking to install · after Booking Confirmed</p>
+    <h1 class="st-title">From booking confirmed to net on</h1>
+    <p class="st-lede" data-draw="bi_lede" data-source="bi_sum">Loading bookings…</p>
+    <div class="bi-range" role="group" aria-label="Booked in" data-draw="bi_range"></div>
+  </header>
+  <div class="bi-kpis" data-draw="bi_kpis" data-source="bi_sum"></div>
+  <section class="st-sec">
+    <div class="st-sec-head">
+      <h2>Where bookings drop on the way to net on</h2>
+      <p>Each step counts the bookings that reached it by now. Bar = share of all bookings in the range; under it, how many the step before lost.</p>
+    </div>
+    <div class="bi-steps" data-draw="bi_steps" data-source="bi_sum"></div>
+  </section>
+  <section class="st-sec">
+    <div class="st-sec-head">
+      <h2>Where the rest ended</h2>
+      <p>Bookings with no net on yet, by their last recorded event.</p>
+    </div>
+    <div class="bi-steps bi-out" data-draw="bi_out" data-source="bi_sum"></div>
+  </section>
+  <section class="st-sec">
+    <div class="st-sec-head">
+      <h2>By booking day</h2>
+      <p>Newest first. The last three booking days are still in progress, so their net-on share is still rising (shown in grey).</p>
+    </div>
+    <div class="st-tablewrap">
+      <table class="st-table gl-table bi-table" id="tbl-bi" data-source="bi_days" data-row-key="DAY">
+        <thead><tr><th>Booked on</th><th class="r">Booked</th><th class="r">Engineer assigned</th><th class="r">Reached home</th><th class="r">Net on</th><th class="r">Net on in 72 h</th><th class="r">Median time to net on</th><th class="r">Cancelled, declined or failed</th><th class="r">Still open</th></tr></thead>
+        <tbody data-draw="bi_tbl"></tbody>
+      </table>
+    </div>
+  </section>
+  <details>
+    <summary>How these are counted</summary>
+    <ul>
+      <li>One row per connection from <code>DBT.COMPANY_B_CONNECTION_BOOKING_ENRICHED</code> (its latest record), by the IST day of <code>BOOKING_CONFIRM_TIME</code>, from 1 Oct 2026.</li>
+      <li>Steps: engineer assigned = <code>ASSIGNED_TIME</code>; reached the home = <code>ARRIVED_TIME</code>; setup started = <code>SELFIE_TIME</code>; speed test done = <code>SPEED_TEST_TIME</code>; net on = <code>INSTALL_TIME</code> (the happy code is verified at the same moment).</li>
+      <li>Where the rest ended = <code>LATEST_EVENT</code> of bookings with no install: <code>DECLINED</code> (the CSP declined), <code>CANCELLED_BY_UPSTREAM</code>, <code>INSTALLATION_REPORTED_FAILED</code>, <code>CANCELLED_BY_CUSTOMER</code>; anything else is still open.</li>
+      <li>“Net on in 72 h” counts installs within 72 hours of the booking. Today is left out; the warehouse table reloads through the day.</li>
     </ul>
   </details>
 </div>
@@ -2998,6 +3071,115 @@ dash.calc('gl_weeks', {
   },
 });
 
+// Booking to install funnel tab.
+dash.loader('booking_install', glLoader());
+const BI_RANGES = [['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days'], ['2026-11', 'November'], ['2026-10', 'October']];
+const biRange = () => (BI_RANGES.some(([k]) => k === dash.params().bi) ? dash.params().bi : '30');
+const biIn = (day, today) => { const r = biRange(); return /^\d{4}-\d{2}$/.test(r) ? day.slice(0, 7) === r && day < today : day >= glAddDays(today, -Number(r)) && day < today; };
+const BI_ENDED = ['DECLINED', 'CANCELLED_UPSTREAM', 'FAILED', 'CANCELLED_CUSTOMER'];
+dash.calc('bi_days', {
+  title: 'Booking to net on, per booking day',
+  description: 'Per IST booking day in the chosen range (newest first, today left out): bookings, engineer assigned, reached the home, net on, net on within 72 hours, median hours to net on, bookings cancelled/declined/failed and still open.',
+  inputs: ['booking_install'],
+  fn: (rows) => { const today = glToday(); return rows.filter((r) => biIn(r.DAY, today)).sort((a, b) => (a.DAY < b.DAY ? 1 : -1)).map((r) => ({ ...r, ENDED: BI_ENDED.reduce((t, k) => t + r[k], 0), IN_PROGRESS: r.DAY >= glAddDays(today, -3) })); },
+});
+dash.calc('bi_sum', {
+  title: 'Booking to net on, totals for the range',
+  description: 'Sums over the booking days in the chosen range: each step from booking confirmed to net on, net on within 24 and 72 hours, booking-weighted median hours, and where bookings without net on ended.',
+  inputs: ['bi_days'],
+  fn: (days) => {
+    if (!days.length) return [];
+    const s = (k) => d3.sum(days, (r) => r[k]);
+    const out = { days: days.length, first: days[days.length - 1].DAY, last: days[0].DAY };
+    for (const k of ['BOOKED', 'ASSIGNED', 'ARRIVED', 'STARTED', 'SPEED_TEST', 'INSTALLED', 'INSTALLED_24H', 'INSTALLED_72H', 'DECLINED', 'CANCELLED_UPSTREAM', 'FAILED', 'CANCELLED_CUSTOMER', 'OPEN']) out[k] = s(k);
+    const w = days.filter((r) => r.INSTALLED > 0);
+    out.MEDIAN_HOURS = w.length ? d3.sum(w, (r) => r.MEDIAN_HOURS * r.INSTALLED) / d3.sum(w, (r) => r.INSTALLED) : null;
+    return [out];
+  },
+});
+const biEl = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const biShare = (n, d) => (d ? n / d : null);
+const biRangeName = () => (BI_RANGES.find(([k]) => k === biRange()) || [, ''])[1];
+dash.draw('bi_range', (box) => {
+  box.replaceChildren();
+  for (const [k, label] of BI_RANGES) {
+    const b = biEl('button', null, label); b.type = 'button'; b.setAttribute('aria-pressed', String(biRange() === k));
+    b.addEventListener('click', () => dash.setParams({ bi: k }));
+    box.append(b);
+  }
+});
+dash.draw('bi_lede', (p) => {
+  const r = glData('bi_sum')[0];
+  if (!r) { p.textContent = dash.data('booking_install').status === 'error' ? 'Couldn’t load bookings.' : 'Loading bookings…'; return; }
+  const f = d3.utcFormat('%-d %b'), q = d3.utcParse('%Y-%m-%d');
+  const lost = r.BOOKED - r.INSTALLED - r.OPEN;
+  p.textContent = `${glN(r.BOOKED)} bookings confirmed ${f(q(r.first))}–${f(q(r.last))}: ${glPct(biShare(r.INSTALLED, r.BOOKED), 0)} have the net on, ${glPct(biShare(lost, r.BOOKED), 0)} were cancelled, declined or failed, and ${glPct(biShare(r.OPEN, r.BOOKED), 0)} are still open. The biggest drop is before an engineer is assigned.`;
+  const steps = [['ASSIGNED', 'before an engineer is assigned'], ['ARRIVED', 'between assignment and the engineer reaching the home'], ['STARTED', 'between reaching the home and starting setup'], ['SPEED_TEST', 'during setup'], ['INSTALLED', 'at the speed test and happy code']];
+  let prev = r.BOOKED, worst = null;
+  for (const [k, txt] of steps) { const loss = prev - r[k]; if (!worst || loss > worst[0]) worst = [loss, txt]; prev = r[k]; }
+  p.textContent = p.textContent.replace('before an engineer is assigned.', `${worst[1]} (${glN(worst[0])} bookings).`);
+});
+dash.draw('bi_kpis', (box) => {
+  box.replaceChildren();
+  const r = glData('bi_sum')[0]; if (!r) return;
+  const k = (lab, v, sub, cls) => { const t = biEl('div', cls ? `bi-kpi ${cls}` : 'bi-kpi'); t.append(biEl('span', null, lab), biEl('b', 'st-num', v), biEl('small', null, sub)); box.append(t); };
+  k('Bookings confirmed', glN(r.BOOKED), `${biRangeName()} · ${r.days} days`);
+  k('Net on, by now', glPct(biShare(r.INSTALLED, r.BOOKED), 1), `${glN(r.INSTALLED)} of ${glN(r.BOOKED)}`, 'main');
+  k('Net on within 72 h', glPct(biShare(r.INSTALLED_72H, r.BOOKED), 1), `within 24 h: ${glPct(biShare(r.INSTALLED_24H, r.BOOKED), 1)}`);
+  k('Median time to net on', r.MEDIAN_HOURS == null ? '—' : `${r.MEDIAN_HOURS < 48 ? `${Math.round(r.MEDIAN_HOURS)} h` : `${(r.MEDIAN_HOURS / 24).toFixed(1)} days`}`, 'booking confirmed → net on');
+  k('Still open', glN(r.OPEN), `${glPct(biShare(r.OPEN, r.BOOKED), 1)} of bookings`);
+});
+const biBars = (box, rows, base) => {
+  box.replaceChildren();
+  for (const [lab, sub, n, prev, cls] of rows) {
+    const row = biEl('div', cls ? `bi-step ${cls}` : 'bi-step');
+    const l = biEl('div', 'bi-step-lab'); l.append(biEl('b', null, lab), biEl('small', null, sub));
+    const t = biEl('div', 'bi-track'); const f = biEl('div', 'bi-fill'); f.style.width = `${base ? (n / base) * 100 : 0}%`; t.append(f);
+    const v = biEl('div', 'bi-step-val'); v.append(biEl('b', 'st-num', `${glN(n)} · ${glPct(biShare(n, base), 0)}`));
+    if (prev != null) v.append(biEl('small', prev - n > 0 ? 'lose' : null, prev - n > 0 ? `−${glN(prev - n)} lost` : 'no loss'));
+    else v.append(biEl('small', null, ' '));
+    row.append(l, t, v); box.append(row);
+  }
+};
+dash.draw('bi_steps', (box) => {
+  const r = glData('bi_sum')[0]; if (!r) { box.replaceChildren(); return; }
+  biBars(box, [
+    ['Booking confirmed', 'booking fee paid, address and date in', r.BOOKED, null],
+    ['Engineer assigned', 'CSP accepted and named the engineer', r.ASSIGNED, r.BOOKED],
+    ['Engineer reached the home', 'marked arrived', r.ARRIVED, r.ASSIGNED],
+    ['Setup started', 'selfie at the home', r.STARTED, r.ARRIVED],
+    ['Speed test done', 'net box set up and tested', r.SPEED_TEST, r.STARTED],
+    ['Net on', 'happy code verified', r.INSTALLED, r.SPEED_TEST, 'last'],
+  ], r.BOOKED);
+});
+dash.draw('bi_out', (box) => {
+  const r = glData('bi_sum')[0]; if (!r) { box.replaceChildren(); return; }
+  const base = r.BOOKED - r.INSTALLED;
+  biBars(box, [
+    ['Cancelled upstream', 'CANCELLED_BY_UPSTREAM', r.CANCELLED_UPSTREAM, null],
+    ['CSP declined', 'DECLINED', r.DECLINED, null],
+    ['Setup failed', 'INSTALLATION_REPORTED_FAILED', r.FAILED, null],
+    ['Customer cancelled', 'CANCELLED_BY_CUSTOMER', r.CANCELLED_CUSTOMER, null],
+    ['Still open', 'not ended yet', r.OPEN, null, 'open'],
+  ].sort((a, b) => (a[4] ? 1 : b[4] ? -1 : b[2] - a[2])), base);
+  box.append(biEl('p', 'bi-note', `Shares are of the ${glN(base)} bookings with no net on yet.`));
+});
+dash.draw('bi_tbl', (tbody) => {
+  tbody.replaceChildren();
+  const rows = glData('bi_days');
+  if (!rows.length) { const tr = document.createElement('tr'); const c = glTd(tr, null, dash.data('booking_install').status === 'error' ? 'Couldn’t load bookings.' : 'Loading…'); c.colSpan = 9; tbody.append(tr); return; }
+  const f = d3.utcFormat('%a %-d %b'), q = d3.utcParse('%Y-%m-%d');
+  for (const r of rows) {
+    const tr = document.createElement('tr'); tr.dataset.key = r.DAY;
+    glTd(tr, 'st-screen', f(q(r.DAY)) + (r.IN_PROGRESS ? ' · in progress' : ''));
+    glTd(tr, 'r st-num', glN(r.BOOKED));
+    const pc = (n, cls) => { const c = glTd(tr, `r st-num${cls ? ` ${cls}` : ''}`, glN(n)); const sm = document.createElement('small'); sm.textContent = ` ${glPct(biShare(n, r.BOOKED), 0)}`; c.append(sm); };
+    pc(r.ASSIGNED); pc(r.ARRIVED); pc(r.INSTALLED, r.IN_PROGRESS ? 'prog' : 'gl-key'); pc(r.INSTALLED_72H, r.IN_PROGRESS ? 'prog' : '');
+    glTd(tr, 'r st-num', r.INSTALLED ? `${Math.round(r.MEDIAN_HOURS)} h` : '—');
+    pc(r.ENDED); pc(r.OPEN);
+    tbody.append(tr);
+  }
+});
 // Goal 2 feature (GROW-288, chat call icon opens the net status first), released 2 Dec 2026.
 const GL_CALLS_REL = '2026-12-02';
 dash.calc('gl_calls_release', {
@@ -3242,7 +3424,7 @@ dash.draw('gl_calls_tbl', (tbody) => glRows(tbody, glData('gl_months'), glData('
 
 <script>
 // Tabs: the chosen tab is a filter, so a shared link opens on the same tab.
-const curTab = () => (['goals', 'features', 'futwork'].includes(dash.params().tab) ? dash.params().tab : 'funnel');
+const curTab = () => (['goals', 'features', 'futwork', 'install'].includes(dash.params().tab) ? dash.params().tab : 'funnel');
 const tabSync = () => document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('off', p.dataset.panel !== curTab()));
 tabSync();
 dash.onData(tabSync);
