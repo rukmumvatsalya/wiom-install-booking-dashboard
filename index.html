@@ -966,13 +966,14 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 <div class="st gl" data-panel="goals">
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
-    <h1 class="st-title">Our two goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), and calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,000. Under each goal: the feature we shipped for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec), the day it went live, and what changed since.</p>
+    <h1 class="st-title">Our three goals</h1>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,000, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
     <section class="st-card gl-goal" data-draw="gl_addr" data-source="gl_addr_month"></section>
     <section class="st-card gl-goal" data-draw="gl_calls" data-source="gl_calls_month"></section>
+    <section class="st-card gl-goal" data-draw="gl_resched"></section>
   </div>
 
   <div class="gl-goals">
@@ -3450,6 +3451,33 @@ dash.draw('gl_calls', (box) => {
     meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', glN(r.csp_missed)]],
   });
   box.append(glCallsRelease());
+});
+// Goal 3: cancellations of customers who asked in chat for a different install date. Measured by reading every
+// customer-typed chat once a month (not a daily query), so the numbers here are fixed until the next read.
+const GL_RESCHED = { month: 'November 2026', asked: 1494, cancelled: 879, installed: 550, waiting: 65, sooner: 565, later: 192, unclear: 122, all_cancels: 8749 };
+dash.draw('gl_resched', (box) => {
+  const r = GL_RESCHED, goal = Math.round(r.cancelled * 0.5);
+  glCard(box, {
+    id: 'Goal 3', pill: 'upcoming', pillText: 'Ticket assigned',
+    title: 'Fewer cancellations after a customer asks to change the date',
+    what: 'Customers who asked in chat for a different install date, sooner or later, and whose booking was then cancelled.',
+    big: glN(r.cancelled), bigLbl: `cancelled in ${r.month} (baseline) · goal ${glN(goal)} a month or fewer`, done: 0,
+    capL: `November ${glN(r.cancelled)}`, capR: `Goal ${glN(goal)} (−50%)`,
+    meta: [['Asked to change the date, November', `${glN(r.asked)} customers`], ['Got the net anyway (sorted it out on a call)', glN(r.installed)],
+      ['Still waiting', glN(r.waiting)], ['Cancelled: wanted it sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`],
+      ['Share of all November cancellations', glPct(r.cancelled / r.all_cancels, 0)]],
+  });
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const wrap = el('div', 'gl-rel');
+  const head = el('div', 'gl-rel-head');
+  head.append(el('span', 'gl-rel-eyebrow', 'Feature for this goal'), el('span', 'st-pill upcoming', 'Ticket assigned · not released'));
+  const name = el('p', 'gl-rel-name');
+  const a = el('a', null, 'GROW-318 · Engineer’s contact card when a customer asks to change the date'); a.href = 'https://linear.app/wiom-reset/issue/GROW-318'; a.target = '_blank'; a.rel = 'noopener';
+  name.append(a);
+  wrap.append(head, name,
+    el('p', 'gl-rel-note', 'When a customer asks in chat for another day, the reply carries their engineer’s contact card, so they fix the new day with the engineer instead of cancelling. Today the reply only says the booking is confirmed.'),
+    el('p', 'gl-rel-note', 'Measured once a month by reading every customer chat (a keyword search finds only about 1 in 10 of these customers). November is the baseline; December is the first month to compare.'));
+  box.append(wrap);
 });
 const glRows = (tbody, months, weeks, cells) => {
   tbody.replaceChildren();
