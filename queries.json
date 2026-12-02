@@ -15,6 +15,12 @@
   "params": [],
   "rules": {}
  },
+ "booking_loss": {
+  "title": "Why bookings were lost, per booking day and step",
+  "sql": "-- Why bookings were lost, per booking day (IST), for the last 60 days. One row per connection (latest record).\n-- LOST_AT = the step a booking never reached: 1_assign (no engineer assigned), 2_arrive (engineer never reached the home),\n-- 3_start (setup never started), 4_speed (no speed test), 5_happy (no happy code / net on). Bookings with the net on are left out.\n-- REASON = FINAL_CATEGORY, else CATEGORY, else REASON, else LATEST_EVENT; the top 6 per step are named, the rest are 'Other'.\nWITH b AS (\n  SELECT * FROM PROD_DB.DBT.COMPANY_B_CONNECTION_BOOKING_ENRICHED\n  WHERE BOOKING_CONFIRM_DATE >= DATEADD(day, -60, CURRENT_DATE())\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY CONNECTION_ID ORDER BY BOOKING_CONFIRM_TIME DESC NULLS LAST) = 1\n), s AS (\n  SELECT BOOKING_CONFIRM_DATE AS D, LATEST_EVENT AS EV,\n    COALESCE(NULLIF(TRIM(FINAL_CATEGORY), ''), NULLIF(TRIM(CATEGORY), ''), NULLIF(TRIM(REASON), ''), NULLIF(TRIM(LATEST_EVENT), ''), 'Not recorded') AS R,\n    CASE WHEN ASSIGNED_TIME IS NULL THEN '1_assign' WHEN ARRIVED_TIME IS NULL THEN '2_arrive' WHEN SELFIE_TIME IS NULL THEN '3_start'\n         WHEN SPEED_TEST_TIME IS NULL THEN '4_speed' ELSE '5_happy' END AS LOST_AT\n  FROM b WHERE INSTALL_TIME IS NULL\n), t AS (\n  SELECT LOST_AT, R, ROW_NUMBER() OVER (PARTITION BY LOST_AT ORDER BY COUNT(*) DESC) AS RK FROM s GROUP BY 1, 2\n)\nSELECT TO_VARCHAR(s.D, 'YYYY-MM-DD') AS DAY, s.LOST_AT, IFF(t.RK <= 6, LEFT(s.R, 80), 'Other') AS REASON,\n  COUNT(*) AS N, COUNT_IF(s.EV IN ('DECLINED', 'CANCELLED_BY_UPSTREAM', 'INSTALLATION_REPORTED_FAILED', 'CANCELLED_BY_CUSTOMER')) AS ENDED\nFROM s JOIN t ON t.LOST_AT = s.LOST_AT AND t.R = s.R\nGROUP BY 1, 2, 3 ORDER BY 1, 2, 4 DESC\n",
+  "params": [],
+  "rules": {}
+ },
  "builds": {
   "title": "Customers per day by app build",
   "sql": "SELECT LEFT(TIMESTAMP, 10) AS DAY, APP_VERSION, COUNT(DISTINCT USER_ID) AS USERS, MAX(TIMESTAMP) AS LAST_SEEN\nFROM PROD_DB.CLEVERTAP_CUSTOMER_API.CLEVERTAP_EVENTS\nWHERE TIMESTAMP >= '{{st_since}}' AND APP_VERSION >= '2026_11_06' AND APP_VERSION < '2027'\nGROUP BY 1, 2 ORDER BY 1, 2",
