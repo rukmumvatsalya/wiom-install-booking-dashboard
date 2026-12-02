@@ -3009,9 +3009,12 @@ dash.calc('gl_addr_month', {
   description: 'This month’s share of booking-fee payers who submitted their address (payers up to the day before yesterday) against October, with the goal of 98.5%.',
   inputs: ['gl_months'],
   fn: (months) => {
-    const cur = months.find((r) => r.current) || months[0];
+    // Payers need two days to settle, so on the 1st and 2nd of a month the current month has none yet: show last month.
+    let cur = months.find((r) => r.current) || months[0];
+    const fallback = !!(cur && cur.current && !cur.paid && months.length > 1);
+    if (fallback) cur = months[months.indexOf(cur) + 1];
     const oct = months.find((r) => r.month === GL_BASE.month);
-    return cur ? [{ month: cur.month, dropoff: cur.dropoff, paid: cur.paid, no_address: cur.no_address, oct_dropoff: oct ? oct.dropoff : null, submitted: cur.dropoff == null ? null : 1 - cur.dropoff, oct_submitted: oct && oct.dropoff != null ? 1 - oct.dropoff : null, goal: GL_BASE.addr_goal }] : [];
+    return cur ? [{ month: cur.month, fallback, next_from: glAddDays(glToday(), 1), dropoff: cur.dropoff, paid: cur.paid, no_address: cur.no_address, oct_dropoff: oct ? oct.dropoff : null, submitted: cur.dropoff == null ? null : 1 - cur.dropoff, oct_submitted: oct && oct.dropoff != null ? 1 - oct.dropoff : null, goal: GL_BASE.addr_goal }] : [];
   },
 });
 // Goal 1's feature: GROW-169 (J6, pay -> address -> date). Release = first day a J6 payer appears.
@@ -3313,9 +3316,9 @@ dash.draw('gl_addr', (box) => {
   glCard(box, {
     id: 'Goal 1', pill: ok ? 'ok' : 'wait', pillText: ok ? 'On goal' : 'In progress',
     title: 'Address submitted after payment', what: 'Share of customers who paid the booking fee and then submitted their address.',
-    big: glPct(r.submitted), bigLbl: `${glMonthName(r.month)} so far · goal ${glPct(r.goal)}`, done,
+    big: glPct(r.submitted), bigLbl: r.fallback ? `${glMonthName(r.month)}, full month · this month’s number starts ${d3.utcFormat('%-d %b')(d3.utcParse('%Y-%m-%d')(r.next_from))} · goal ${glPct(r.goal)}` : `${glMonthName(r.month)} so far · goal ${glPct(r.goal)}`, done,
     capL: `October ${glPct(r.oct_submitted)}`, capR: `Goal ${glPct(r.goal)}`,
-    meta: [['Paid this month', glN(r.paid)], ['No address yet', `${glN(r.no_address)} (${glPct(r.dropoff)})`],
+    meta: [[r.fallback ? `Paid in ${glMonthName(r.month).split(' ')[0]}` : 'Paid this month', glN(r.paid)], ['No address yet', `${glN(r.no_address)} (${glPct(r.dropoff)})`],
       ['Goal in drop-off', `${glPct(goalDrop)}, ${glSigned(r.oct_dropoff ? goalDrop / r.oct_dropoff - 1 : null)} vs October’s ${glPct(r.oct_dropoff)}`],
       ['Way to goal covered since October', glPct(done, 0)]],
     link: ['See the Futwork calls that recover them →', 'futwork'],
