@@ -869,7 +869,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our two goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), and calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,000. Under each goal: the feature we shipped for it, the day it went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), and calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,000. Under each goal: the feature we shipped for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec), the day it went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
@@ -2997,6 +2997,58 @@ dash.calc('gl_weeks', {
   },
 });
 
+// Goal 2 feature (GROW-288, chat call icon opens the net status first), released 2 Dec 2026.
+const GL_CALLS_REL = '2026-12-02';
+dash.calc('gl_calls_release', {
+  title: 'Goal 2 feature release: calls per day before vs since',
+  description: 'Calls to Wiom and to the engineer per full day (engineer assigned to install), the 14 full days before GROW-288 went live on 2 Dec 2026 against the full days since; today is left out.',
+  inputs: ['goal_calls'],
+  fn: (calls) => {
+    // the last day in the snapshot is always partial (taken ~4 am IST), so it is left out too
+    const lastData = calls.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL, from = glAddDays(rel, -14);
+    const pre = calls.filter((r) => r.DAY >= from && r.DAY < rel && r.DAY < today), post = calls.filter((r) => r.DAY > rel && r.DAY < today);
+    const s = (a, k) => d3.sum(a, (r) => r[k]);
+    const per = (a, k) => (a.length ? s(a, k) / a.length : null);
+    const share = (a) => { const w = s(a, 'WIOM_CALLS'), c = s(a, 'CSP_CALLS'); return w + c ? c / (w + c) : null; };
+    const bw = per(pre, 'WIOM_CALLS'), aw = per(post, 'WIOM_CALLS');
+    return [{ release: rel, before_from: from, before_days: pre.length, days: post.length, first_full: glAddDays(rel, 1), last_day: post.length ? post[post.length - 1].DAY : null,
+      before_wiom: bw, after_wiom: aw, change: bw && aw != null ? aw / bw - 1 : null,
+      before_csp: per(pre, 'CSP_CALLS'), after_csp: per(post, 'CSP_CALLS'), before_share: share(pre), after_share: share(post) }];
+  },
+});
+// "Feature released" block inside the Goal 2 card.
+const glCallsRelease = () => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const f = d3.utcFormat('%-d %b %Y'), fs = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d');
+  const wrap = el('div', 'gl-rel');
+  const head = el('div', 'gl-rel-head');
+  head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live'));
+  wrap.append(head);
+  const name = el('p', 'gl-rel-name');
+  const a = el('a', null, 'GROW-288 · Chat call icon opens the net status first'); a.href = 'https://linear.app/wiom-reset/issue/GROW-288'; a.target = '_blank'; a.rel = 'noopener';
+  name.append(a); wrap.append(name);
+  const d = glData('gl_calls_release')[0];
+  if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_calls_release').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
+  wrap.append(el('p', 'gl-rel-date', `Released ${f(p(d.release))}${d.days ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} since` : ''}`));
+  wrap.append(el('p', 'gl-rel-note', 'A tap on the chat call icon now shows “आपके नेट का स्टेटस”: the booked day, the engineer and one number to call. After the happy code or a cancel, it still dials Wiom.'));
+  const n0 = (v) => (v == null ? '—' : glN(Math.round(v)));
+  if (d.days) {
+    const better = d.change != null && d.change < 0;
+    const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
+    hero.append(el('b', 'st-num', d.change == null ? '—' : `${glSigned(d.change)} calls a day`),
+      el('span', null, `Calls to Wiom per day since release (${fs(p(d.first_full))}–${fs(p(d.last_day))}), against the ${d.before_days} days before (${fs(p(d.before_from))}–${fs(p(glAddDays(d.release, -1)))}).`));
+    wrap.append(hero);
+  }
+  const tiles = el('div', 'gl-rel-tiles');
+  const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); tiles.append(t); };
+  tile(`Before · ${d.before_days} days`, `${n0(d.before_wiom)}/day`, `calls to Wiom · ${glPct(d.before_share, 0)} went to the engineer`);
+  tiles.append(el('span', 'gl-rel-arrow', '→'));
+  if (d.days) tile('Since release', `${n0(d.after_wiom)}/day`, `calls to Wiom · ${glPct(d.after_share, 0)} went to the engineer`, d.change != null && d.change < 0 ? 'new' : '');
+  else tile('Since release', '—', `first full day is ${fs(p(d.first_full))}; numbers show the morning after`);
+  wrap.append(tiles);
+  wrap.append(el('p', 'gl-rel-note', `Goal: ${glN(Math.round(GL_BASE.target_calls / 30))} calls a day (${glN(GL_BASE.target_calls)} a month). The release day itself is left out, and so is today. Read the first week with care: the change only counts customers whose app has the new build.`));
+  return wrap;
+};
 const glCard = (box, o) => {
   box.replaceChildren();
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -3109,6 +3161,7 @@ dash.draw('gl_calls', (box) => {
     capL: `October ${glN(GL_BASE.ds_calls)}`, capR: `Goal ${glN(r.target)} (${glSigned(r.target_change)})`,
     meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', glN(r.csp_missed)]],
   });
+  box.append(glCallsRelease());
 });
 const glRows = (tbody, months, weeks, cells) => {
   tbody.replaceChildren();
