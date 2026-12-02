@@ -1000,8 +1000,8 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
     <ul>
       <li><b>Address drop-off</b>: of customers who paid the booking fee (backend <code>booking_fee_captured</code>, as Metabase dashboard 1280), the share with no address saved after that payment. The current month leaves out today and yesterday, whose payers are still submitting.</li>
       <li><b>When customers call</b>: the stage Wiom’s support line records on each call (<code>LAST_STAGE</code>): before the slot date, on it, within the installation grace period, after it, after the booking was cancelled, or anything else (tickets, net, plan).</li>
-      <li><b>Calls to Wiom</b>: customer calls to Wiom’s support line between the engineer being assigned and installation. <b>Calls to the engineer</b>: the customer’s masked-number calls to their CSP in the same window; “didn’t pick up” = no answer.</li>
-      <li>The window runs from the engineer being assigned to installation (<code>COMPANY_B_CONNECTION_BOOKING_ENRICHED</code> assigned and install times; still open if not yet installed). Calls to Wiom are distinct calls to Wiom’s support line from the customer’s number in that window: October = 5,239, the data science team’s figure exactly. Calls to the engineer read 1,817 for October here against the team’s 1,232, and 35 not picked up against 38, so those two are counted a little more widely.</li>
+      <li><b>Calls to Wiom</b>: customer calls to Wiom’s support line between the engineer being assigned and installation. <b>Calls to the engineer</b>: the customer’s masked-number calls to their CSP in the same window; “not picked up” = every masked call the CSP didn’t answer, i.e. any status other than <code>CONNECTED</code>: rang out (<code>MISSED_CALL</code>), customer hung up while it rang (<code>CANCELLED</code>), call failed (<code>REJECTED</code>), or <code>UNKNOWN</code>. October: 955 of 1,817 (53%) not picked up, 47% connected.</li>
+      <li>The window runs from the engineer being assigned to installation (<code>COMPANY_B_CONNECTION_BOOKING_ENRICHED</code> assigned and install times; still open if not yet installed). Calls to Wiom are distinct calls to Wiom’s support line from the customer’s number in that window: October = 5,239, the data science team’s figure exactly. Calls to the engineer read 1,817 for October here against the team’s 1,232, so they are counted a little more widely. Until 2 Dec “not picked up” counted only <code>MISSED_CALL</code> (35 in October) and undercounted.</li>
     </ul>
   </details>
 </div>
@@ -3056,7 +3056,7 @@ dash.calc('gl_calls_month', {
     return [{ month: cur.month, so_far: cur.wiom_calls, so_far_now: cur.wiom_incl_today, projected: cur.wiom_projected, days_counted: cur.days_counted,
       change_vs_oct: ch, ds_equivalent: ch == null ? null : Math.round(GL_BASE.ds_calls * (1 + ch)),
       target: GL_BASE.target_calls, target_change: GL_BASE.target_calls / GL_BASE.ds_calls - 1,
-      share_to_csp: cur.share_to_csp, csp_missed: cur.csp_missed }];
+      share_to_csp: cur.share_to_csp, csp_missed: cur.csp_missed, csp_calls: cur.csp_calls }];
   },
 });
 dash.calc('gl_weeks', {
@@ -3404,7 +3404,7 @@ dash.draw('gl_calls', (box) => {
     title: 'Calls to Wiom after the engineer is assigned', what: 'Customer calls to Wiom support between engineer assignment and installation.',
     big: glN(r.so_far_now), bigLbl: `calls so far in ${glMonthName(r.month).split(' ')[0]} (1st to now) · goal ${glN(r.target)} a month`, done,
     capL: `October ${glN(GL_BASE.ds_calls)}`, capR: `Goal ${glN(r.target)} (${glSigned(r.target_change)})`,
-    meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', glN(r.csp_missed)]],
+    meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', `${glN(r.csp_missed)} (${glPct(r.csp_calls ? r.csp_missed / r.csp_calls : null, 0)} of calls to the engineer)`]],
   });
   box.append(glCallsRelease());
 });
@@ -3481,7 +3481,7 @@ dash.draw('gl_calls_tbl', (tbody) => glRows(tbody, glData('gl_months'), glData('
     glTd(tr, 'r st-num', r.per_day == null ? '—' : `${glN(Math.round(r.per_day))}/day`);
   }
   glTd(tr, 'r st-num', glN(r.csp_calls));
-  glTd(tr, 'r st-num', glN(r.csp_missed));
+  { const c = glTd(tr, 'r st-num', glN(r.csp_missed)); const sm = document.createElement('small'); sm.textContent = ` ${r.csp_calls ? Math.round(r.csp_missed / r.csp_calls * 100) : 0}%`; c.append(sm); }
 }));
 }
 </script>
