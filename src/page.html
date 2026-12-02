@@ -374,6 +374,8 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .bi-step-val b { font-size: 15px; }
 .bi-step-val small { font-size: 12px; color: var(--w-ink2); }
 .bi-step-val small.lose { color: var(--w-neg); }
+.bi-why { grid-column: 1 / -1; margin: -4px 0 4px; font-size: 12px; line-height: 17px; color: var(--w-ink2); }
+.bi-why b { color: var(--w-ink); font-weight: 600; }
 .bi-out .bi-fill { background: var(--w-ink3); }
 .bi-out .bi-step.open .bi-fill { background: var(--w-info); }
 .bi-note { margin: 0; font-size: 12px; line-height: 17px; color: var(--w-ink2); }
@@ -567,7 +569,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <section class="st-sec">
     <div class="st-sec-head">
       <h2>Where bookings drop on the way to net on</h2>
-      <p>Each step counts the bookings that reached it by now. Bar = share of all bookings in the range; under it, how many the step before lost.</p>
+      <p>Each step counts the bookings that reached it by now. Bar = share of all bookings in the range; on the right, how many the step before lost; under it, why (the reason recorded on those bookings).</p>
     </div>
     <div class="bi-steps" data-draw="bi_steps" data-source="bi_sum"></div>
   </section>
@@ -596,6 +598,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
       <li>One row per connection from <code>DBT.COMPANY_B_CONNECTION_BOOKING_ENRICHED</code> (its latest record), by the IST day of <code>BOOKING_CONFIRM_TIME</code>, from 1 Oct 2026.</li>
       <li>Steps: engineer assigned = <code>ASSIGNED_TIME</code>; reached the home = <code>ARRIVED_TIME</code>; setup started = <code>SELFIE_TIME</code>; speed test done = <code>SPEED_TEST_TIME</code>; net on = <code>INSTALL_TIME</code> (the happy code is verified at the same moment).</li>
       <li>Where the rest ended = <code>LATEST_EVENT</code> of bookings with no install: <code>DECLINED</code> (the CSP declined), <code>CANCELLED_BY_UPSTREAM</code>, <code>INSTALLATION_REPORTED_FAILED</code>, <code>CANCELLED_BY_CUSTOMER</code>; anything else is still open.</li>
+      <li>Why: the reason recorded on each lost booking (<code>FINAL_CATEGORY</code>, else <code>CATEGORY</code>, else <code>REASON</code>, else <code>LATEST_EVENT</code>), split by the step it never reached; top three per step, the rest as other. Kept for the last 60 booking days, so it covers October only partly. “Other” there is mostly bookings still open.</li>
       <li>“Net on in 72 h” counts installs within 72 hours of the booking. Today is left out; the warehouse table reloads through the day.</li>
     </ul>
   </details>
@@ -2944,7 +2947,7 @@ const glLoader = (num) => ({
     if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Query failed'));
     if (!a || !a.data || !Array.isArray(a.data.rows)) throw new Error('Metabase gave no rows');
     const cols = a.data.cols.map((c) => c.name);
-    return { columns: cols, rows: a.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, c === 'DAY' || c === 'WHEN_CALLED' || c === 'ARM' ? String(r[i]) : Number(r[i] || 0)]))) };
+    return { columns: cols, rows: a.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, c === 'DAY' || c === 'WHEN_CALLED' || c === 'ARM' || c === 'LOST_AT' || c === 'REASON' ? String(r[i]) : Number(r[i] || 0)]))) };
   },
 });
 dash.loader('goal_addr', glLoader());
@@ -3083,10 +3086,26 @@ dash.calc('bi_days', {
   inputs: ['booking_install'],
   fn: (rows) => { const today = glToday(); return rows.filter((r) => biIn(r.DAY, today)).sort((a, b) => (a.DAY < b.DAY ? 1 : -1)).map((r) => ({ ...r, ENDED: BI_ENDED.reduce((t, k) => t + r[k], 0), IN_PROGRESS: r.DAY >= glAddDays(today, -3) })); },
 });
+dash.loader('booking_loss', glLoader());
+const BI_REASON = { 'Non-serviceable area': 'Area not serviceable', 'User abandonment': 'Customer dropped off', 'CSP non-response': 'CSP didn’t respond', 'Scheduling latency': 'Slot delayed', 'Technician capacity': 'No technician free', 'Cancelled': 'Cancelled', 'Others': 'Other', 'Other': 'Other' };
+dash.calc('bi_loss', {
+  title: 'Why bookings were lost, per step, for the range',
+  description: 'For the booking days in the chosen range (within the last 60 days): bookings with no net on, by the step they never reached and the recorded reason, largest first.',
+  inputs: ['booking_loss'],
+  fn: (rows) => {
+    const today = glToday(), m = new Map();
+    for (const r of rows) {
+      if (!biIn(r.DAY, today)) continue;
+      const k = `${r.LOST_AT}|${BI_REASON[r.REASON] || r.REASON}`;
+      m.set(k, (m.get(k) || 0) + r.N);
+    }
+    return [...m].map(([k, n]) => ({ LOST_AT: k.split('|')[0], REASON: k.split('|')[1], N: n })).sort((a, b) => b.N - a.N);
+  },
+});
 dash.calc('bi_sum', {
   title: 'Booking to net on, totals for the range',
   description: 'Sums over the booking days in the chosen range: each step from booking confirmed to net on, net on within 24 and 72 hours, booking-weighted median hours, and where bookings without net on ended.',
-  inputs: ['bi_days'],
+  inputs: ['bi_days', 'bi_loss'],
   fn: (days) => {
     if (!days.length) return [];
     const s = (k) => d3.sum(days, (r) => r[k]);
@@ -3131,25 +3150,38 @@ dash.draw('bi_kpis', (box) => {
 });
 const biBars = (box, rows, base) => {
   box.replaceChildren();
-  for (const [lab, sub, n, prev, cls] of rows) {
+  for (const [lab, sub, n, prev, cls, why] of rows) {
     const row = biEl('div', cls ? `bi-step ${cls}` : 'bi-step');
     const l = biEl('div', 'bi-step-lab'); l.append(biEl('b', null, lab), biEl('small', null, sub));
     const t = biEl('div', 'bi-track'); const f = biEl('div', 'bi-fill'); f.style.width = `${base ? (n / base) * 100 : 0}%`; t.append(f);
     const v = biEl('div', 'bi-step-val'); v.append(biEl('b', 'st-num', `${glN(n)} · ${glPct(biShare(n, base), 0)}`));
     if (prev != null) v.append(biEl('small', prev - n > 0 ? 'lose' : null, prev - n > 0 ? `−${glN(prev - n)} lost` : 'no loss'));
     else v.append(biEl('small', null, ' '));
-    row.append(l, t, v); box.append(row);
+    row.append(l, t, v);
+    if (why) row.append(why);
+    box.append(row);
   }
+};
+const biWhy = (step) => {
+  const rows = glData('bi_loss').filter((r) => r.LOST_AT === step);
+  const tot = d3.sum(rows, (r) => r.N);
+  if (!tot) return null;
+  const p = biEl('p', 'bi-why'); p.append('Why: ');
+  const top = rows.filter((r) => r.REASON !== 'Other').slice(0, 3), other = tot - d3.sum(top, (r) => r.N);
+  top.forEach((r, i) => { if (i) p.append(' · '); p.append(biEl('b', null, r.REASON), ` ${glPct(r.N / tot, 0)}`); });
+  if (!top.length) p.append('no reason recorded yet');
+  else if (other > 0) p.append(` · other ${glPct(other / tot, 0)}`);
+  return p;
 };
 dash.draw('bi_steps', (box) => {
   const r = glData('bi_sum')[0]; if (!r) { box.replaceChildren(); return; }
   biBars(box, [
     ['Booking confirmed', 'booking fee paid, address and date in', r.BOOKED, null],
-    ['Engineer assigned', 'CSP accepted and named the engineer', r.ASSIGNED, r.BOOKED],
-    ['Engineer reached the home', 'marked arrived', r.ARRIVED, r.ASSIGNED],
-    ['Setup started', 'selfie at the home', r.STARTED, r.ARRIVED],
-    ['Speed test done', 'net box set up and tested', r.SPEED_TEST, r.STARTED],
-    ['Net on', 'happy code verified', r.INSTALLED, r.SPEED_TEST, 'last'],
+    ['Engineer assigned', 'CSP accepted and named the engineer', r.ASSIGNED, r.BOOKED, null, biWhy('1_assign')],
+    ['Engineer reached the home', 'marked arrived', r.ARRIVED, r.ASSIGNED, null, biWhy('2_arrive')],
+    ['Setup started', 'selfie at the home', r.STARTED, r.ARRIVED, null, biWhy('3_start')],
+    ['Speed test done', 'net box set up and tested', r.SPEED_TEST, r.STARTED, null, biWhy('4_speed')],
+    ['Net on', 'happy code verified', r.INSTALLED, r.SPEED_TEST, 'last', biWhy('5_happy')],
   ], r.BOOKED);
 });
 dash.draw('bi_out', (box) => {
