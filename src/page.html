@@ -3328,21 +3328,21 @@ dash.calc('gl_calls_build', {
 const glCallsBuild = () => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const box = el('div', 'gl-sig');
-  box.append(el('span', 'gl-rel-eyebrow', 'New app build vs old build, same days'));
+  box.append(el('span', 'gl-rel-eyebrow', 'Did the new app cut calls?'));
   const d = glData('gl_calls_build')[0];
-  if (!d || !d.days) { box.append(el('p', 'gl-rel-note', !d && dash.data('gl_calls_build').status === 'error' ? 'Couldn’t load the build split.' : !d ? 'Loading…' : 'First full day since release shows the morning after.')); return box; }
-  const fs = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d'), f1 = (v) => (v == null ? '—' : v.toFixed(1));
+  if (!d || !d.days) { box.append(el('p', 'gl-rel-note', !d && dash.data('gl_calls_build').status === 'error' ? 'Couldn’t load.' : !d ? 'Loading…' : 'Shows from the morning after the first full day.')); return box; }
   const tiles = el('div', 'gl-rel-tiles');
-  const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); tiles.append(t); };
-  tile('Old build', `${f1(d.old_per100)}`, `calls per 100 waiting customers a day · ${glPct(d.old_called)} called · ${glN(d.old_calls)} calls`);
+  const tile = (k, v, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, 'of waiting customers called Wiom')); tiles.append(t); };
+  const lower = d.new_called != null && d.old_called != null && d.new_called < d.old_called;
+  tile('Old app', glPct(d.old_called));
   tiles.append(el('span', 'gl-rel-arrow', 'vs'));
-  tile('New build (GROW-288)', `${f1(d.new_per100)}`, `calls per 100 waiting customers a day · ${glPct(d.new_called)} called · ${glN(d.new_calls)} calls`, d.new_called != null && d.old_called != null && d.new_called < d.old_called ? 'new' : '');
+  tile('New app', glPct(d.new_called), lower ? 'new' : '');
   box.append(tiles);
   const t = glSigGet(d, 'sig_build');
   const r = el('div', 'gl-sig-row');
-  r.append(el('span', `st-pill ${t && t.sig ? 'ok' : 'wait'}`, !t ? 'Too early' : t.sig ? 'Significant' : 'Not yet'), el('b', null, `Share who called: ${glPct(d.new_called)} new vs ${glPct(d.old_called)} old`));
-  box.append(r, el('p', 'gl-rel-note', glSigWhy(t, 'the gap between the new and old build')));
-  box.append(el('p', 'gl-rel-note', `${fs(p(GL_CALLS_REL))} release day left out; ${d.days} full day${d.days === 1 ? '' : 's'} up to ${fs(p(d.last_day))}. On ${fs(p(d.last_day))} only ${glN(d.new_waiting_last)} waiting customers (${glPct(d.new_share, 0)}) were on the new build, so the before/since change above is still mostly old-build customers. Waiting = engineer assigned in the last 14 days and not yet installed; build = last app version seen. Customers who update quickly use the app more, so read a small gap with care.`));
+  r.append(el('span', `st-pill ${t && t.sig ? 'ok' : 'wait'}`, t && t.sig ? 'Significant' : 'Not significant yet'),
+    el('span', null, t && t.sig ? (lower ? 'New app customers call Wiom less.' : 'New app customers call Wiom more.') : `No clear difference yet. Only ${glN(d.new_waiting_last)} waiting customers (${glPct(d.new_share, 0)}) have the new app.`));
+  box.append(r);
   return box;
 };
 // "Feature released" block inside the Goal 2 card.
@@ -3375,8 +3375,8 @@ const glCallsRelease = () => {
   if (d.days) tile('Since release', `${n0(d.after_wiom)}/day`, `calls to Wiom · ${glPct(d.after_share, 0)} went to the engineer`, d.change != null && d.change < 0 ? 'new' : '');
   else tile('Since release', '—', `first full day is ${fs(p(d.first_full))}; numbers show the morning after`);
   wrap.append(tiles);
+  if (d.days) wrap.append(glCallsBuild());
   if (d.days) wrap.append(glSigBox([[`${glSigned(d.change)} calls a day`, glSigGet(d, 'sig_calls'), 'the change in calls per day'], [`Share to the engineer ${glPct(d.before_share, 0)} → ${glPct(d.after_share, 0)}`, glSigGet(d, 'sig_share'), 'the change in share of calls to the engineer']]));
-  wrap.append(glCallsBuild());
   wrap.append(el('p', 'gl-rel-note', `Goal: ${glN(Math.round(GL_BASE.target_calls / 30))} calls a day (${glN(GL_BASE.target_calls)} a month). The release day itself is left out, and so is today. Read the first week with care: the change only counts customers whose app has the new build.`));
   return wrap;
 };
