@@ -3336,9 +3336,9 @@ const glCallsBuild = () => {
   const lower = d.new_called != null && d.old_called != null && d.new_called < d.old_called;
   tile('Old app', glPct(d.old_called));
   tiles.append(el('span', 'gl-rel-arrow', 'vs'));
-  tile('New app', glPct(d.new_called), lower ? 'new' : '');
-  box.append(tiles);
   const t = glSigGet(d, 'sig_build');
+  tile('New app', glPct(d.new_called), lower && t && t.sig ? 'new' : '');
+  box.append(tiles);
   const r = el('div', 'gl-sig-row');
   r.append(el('span', `st-pill ${t && t.sig ? 'ok' : 'wait'}`, t && t.sig ? 'Significant' : 'Not significant yet'),
     el('span', null, t && t.sig ? (lower ? 'New app customers call Wiom less.' : 'New app customers call Wiom more.') : `No clear difference yet. Only ${glN(d.new_waiting_last)} waiting customers (${glPct(d.new_share, 0)}) have the new app.`));
