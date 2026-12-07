@@ -977,7 +977,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our three goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,000, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
@@ -3052,7 +3052,7 @@ const glSigBox = (rows) => {
   }
   return box;
 };
-const GL_BASE = { month: '2026-10', ds_calls: 5239, ds_csp: 1232, ds_missed: 38, target_calls: 2000, addr_goal: 0.985 };
+const GL_BASE = { month: '2026-10', ds_calls: 5239, ds_csp: 1232, ds_missed: 38, target_calls: 2500, addr_goal: 0.985 };
 const glTd = (tr, cls, t) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = t; tr.append(c); return c; };
 
 const glLoader = (num) => ({
@@ -3164,30 +3164,22 @@ dash.calc('gl_addr_release', {
       ...glSigCols('sig_j6', glZProp(j5.miss, j5.paid, j6.miss, j6.paid)), ...glSigCols('sig_all', glZProp(pre.miss, pre.paid, all.miss, all.paid)) }];
   },
 });
-// Goal 2 is measured on the stricter count (7 Dec 2026, Rukmum): calls only from customers whose setup is in progress
-// (booking confirmed, engineer assigned, not yet installed or cancelled). Baseline = November 2026 on that count; goal = the same −62%.
-const GL_CALLS = { month: '2026-11', target: 1180 };
 dash.calc('gl_calls_month', {
-  title: 'Goal 2: calls to Wiom while setup is in progress, now vs November',
-  description: 'Calls to Wiom from customers whose booking is confirmed, engineer is assigned and setup is not yet installed or cancelled: this month so far and projected from its full days, against November on the same count and the goal of 1,180 a month (−62%).',
-  inputs: ['goal_calls_build'],
-  fn: (rows) => {
-    const days = d3.rollups(rows, (v) => ({ W: d3.sum(v, (r) => r.CALLS), C: d3.sum(v, (r) => r.CSP_CALLS), M: d3.sum(v, (r) => r.CSP_MISSED) }), (r) => r.DAY)
-      .map(([DAY, o]) => ({ DAY, ...o })).sort((x, y) => (x.DAY < y.DAY ? -1 : 1));
-    if (!days.length) return [];
-    // the last snapshot day is partial (taken ~4 am IST): it counts in "so far" but not in the projection
-    const lastData = days[days.length - 1].DAY, today = lastData < glToday() ? lastData : glToday(), month = today.slice(0, 7);
-    const dim = (m) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
-    const base = days.filter((r) => r.DAY.startsWith(GL_CALLS.month));
-    const full = days.filter((r) => r.DAY.startsWith(month) && r.DAY < today), all = days.filter((r) => r.DAY.startsWith(month));
-    const baseCalls = d3.sum(base, (r) => r.W), soFar = d3.sum(full, (r) => r.W);
-    const projected = full.length ? Math.round(soFar / full.length * dim(month)) : null;
-    const c = d3.sum(all, (r) => r.C), w = d3.sum(all, (r) => r.W), m = d3.sum(all, (r) => r.M);
-    const sig = month !== GL_CALLS.month ? glTTest(base.map((r) => r.W), full.map((r) => r.W)) : null;
-    return [{ month, so_far: soFar, so_far_now: w, projected, days_counted: full.length, base_calls: baseCalls,
-      change: projected != null && baseCalls ? projected / baseCalls - 1 : null,
-      target: GL_CALLS.target, target_change: baseCalls ? GL_CALLS.target / baseCalls - 1 : null,
-      share_to_csp: w + c ? c / (w + c) : null, csp_missed: m, csp_calls: c, ...glSigCols('sig', sig) }];
+  title: 'Goal 2: calls to Wiom after engineer assignment, now vs October',
+  description: 'This month’s calls to Wiom so far and projected for the full month, the change against October on the same count, and what that means against the data science team’s October baseline of 5,239 and the goal of 2,500 (set 7 Dec 2026, was 2,000).',
+  inputs: ['gl_months', 'goal_calls'],
+  fn: (months, calls) => {
+    const cur = months.find((r) => r.current) || months[0];
+    if (!cur) return [];
+    const ch = cur.change_vs_oct;
+    // October's daily calls against this month's full days (the days the projection uses)
+    const oct = calls.filter((r) => r.DAY.startsWith(GL_BASE.month)).map((r) => r.WIOM_CALLS);
+    const now = calls.filter((r) => r.DAY.startsWith(cur.month)).sort((a, b) => (a.DAY < b.DAY ? -1 : 1)).slice(0, cur.days_counted).map((r) => r.WIOM_CALLS);
+    const sig = cur.current ? glTTest(oct, now) : null;
+    return [{ month: cur.month, so_far: cur.wiom_calls, so_far_now: cur.wiom_incl_today, projected: cur.wiom_projected, days_counted: cur.days_counted,
+      change_vs_oct: ch, ds_equivalent: ch == null ? null : Math.round(GL_BASE.ds_calls * (1 + ch)),
+      target: GL_BASE.target_calls, target_change: GL_BASE.target_calls / GL_BASE.ds_calls - 1,
+      share_to_csp: cur.share_to_csp, csp_missed: cur.csp_missed, csp_calls: cur.csp_calls, ...glSigCols('sig', sig) }];
   },
 });
 dash.calc('gl_weeks', {
@@ -3606,18 +3598,17 @@ const glRelease = () => {
 dash.draw('gl_calls', (box) => {
   const r = glData('gl_calls_month')[0];
   if (!r) { box.textContent = dash.data('gl_calls_month').status === 'error' ? 'Couldn’t load calls.' : 'Loading…'; return; }
-  const done = r.projected == null ? 0 : Math.max(0, (r.base_calls - r.projected) / (r.base_calls - r.target));
-  const ok = r.projected != null && r.projected <= r.target;
-  const mon = glMonthName(r.month).split(' ')[0];
+  const done = Math.max(0, (GL_BASE.ds_calls - r.projected) / (GL_BASE.ds_calls - r.target));
+  const ok = r.projected <= r.target;
   glCard(box, {
     id: 'Goal 2', pill: ok ? 'ok' : 'wait', pillText: ok ? 'On goal' : 'In progress',
-    title: 'Calls to Wiom after the engineer is assigned', what: 'Customer calls to Wiom while setup is in progress: booking done, engineer assigned, not yet installed or cancelled.',
-    big: glN(r.so_far_now), bigLbl: `calls so far in ${mon} (1st to now) · goal ${glN(r.target)} a month`, done,
-    capL: `November ${glN(r.base_calls)}`, capR: `Goal ${glN(r.target)} (${glSigned(r.target_change)})`,
-    meta: [['Projected for the full month', r.projected == null ? '—' : glN(r.projected)], ['Change vs November (projected)', glSigned(r.change)], ['Projection based on', `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Calls to the engineer', `${glN(r.csp_calls)} (${glPct(r.share_to_csp, 0)} of all calls)`], ['Engineer didn’t pick up', `${glN(r.csp_missed)} (${glPct(r.csp_calls ? r.csp_missed / r.csp_calls : null, 0)} of calls to the engineer)`],
-      ['Change vs November statistically significant?', glSigText(glSigGet(r, 'sig'))]],
+    title: 'Calls to Wiom after the engineer is assigned', what: 'Customer calls to Wiom support between engineer assignment and installation.',
+    big: glN(r.so_far_now), bigLbl: `calls so far in ${glMonthName(r.month).split(' ')[0]} (1st to now) · goal ${glN(r.target)} a month`, done,
+    capL: `October ${glN(GL_BASE.ds_calls)}`, capR: `Goal ${glN(r.target)} (${glSigned(r.target_change)})`,
+    meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', `${glN(r.csp_missed)} (${glPct(r.csp_calls ? r.csp_missed / r.csp_calls : null, 0)} of calls to the engineer)`],
+      ['Change vs October statistically significant?', glSigText(glSigGet(r, 'sig'))]],
   });
-  if (glSigGet(r, 'sig')) box.querySelector('.st-meta').after(glSigBox([[`${glSigned(r.change)} vs November`, glSigGet(r, 'sig'), 'the change in calls per day against November']]));
+  if (glSigGet(r, 'sig')) box.querySelector('.st-meta').after(glSigBox([[`${glSigned(r.change_vs_oct)} vs October`, glSigGet(r, 'sig'), 'the change in calls per day against October']]));
   box.append(glCallsRelease());
 });
 // Goal 3: cancellations of customers who asked in chat for a different install date. Measured by reading every
