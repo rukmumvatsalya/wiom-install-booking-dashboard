@@ -310,6 +310,11 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl > * { min-width: 0; }
 .gl-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
 .gl-goals > * { min-width: 0; }
+.gl-wide { margin-top: 16px; padding: 20px; scroll-margin-top: 16px; }
+.gl-rel.gl-rel-full { border: 0; background: none; padding: 0; gap: 14px; }
+.gl-rel-full .gl-cmp2-wrap { margin: 4px 0 0; padding: 0; }
+.gl-rel-full .gl-cmp2 { font-size: 14px; }
+.gl-rel-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; }
 .gl .st-meta dd { overflow-wrap: anywhere; }
 .gl .st-big-lbl { flex: 1 1 160px; }
 .gl-sec .st-sec-head h2 { font-size: 16px; line-height: 22px; margin: 0; }
@@ -361,7 +366,21 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-rel-tile span { font-size: 12px; font-weight: 600; color: var(--w-ink2); }
 .gl-rel-tile b { font-size: 20px; line-height: 26px; }
 .gl-rel-tile small { font-size: 12px; color: var(--w-ink2); }
-.gl-cmp td.gl-cmp-sep { border-left: 1px solid var(--w-border); padding-left: 12px; white-space: nowrap; }
+/* Before/after comparison with two column groups (all customers, without J6) */
+.gl-cmp2-wrap { overflow-x: auto; margin: 4px -14px 0; padding: 0 14px; }
+.gl-cmp2 { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.gl-cmp2 th, .gl-cmp2 td { padding: 8px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--w-border); }
+.gl-cmp2 th { font-weight: 600; color: var(--w-ink2); vertical-align: bottom; }
+.gl-cmp2 th small { display: block; font-size: 11px; font-weight: 400; color: var(--w-ink3); margin-top: 2px; }
+.gl-cmp2 thead tr:first-child th { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--w-ink); border-bottom: 2px solid var(--w-ink3); padding-bottom: 6px; text-align: center; }
+.gl-cmp2 thead tr:first-child th.gl-cmp2-metric { border-bottom: 1px solid var(--w-border); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--w-ink2); vertical-align: bottom; text-align: left; padding-bottom: 8px; }
+.gl-cmp2 th.gl-cmp2-metric, .gl-cmp2 td:first-child { text-align: left; padding-left: 0; white-space: normal; min-width: 170px; }
+.gl-cmp2 .gl-cmp2-g2 { background: var(--w-subtle); }
+.gl-cmp2 .gl-cmp2-start { border-left: 12px solid transparent; background-clip: padding-box; }
+.gl-cmp2 tr.gl-cmp-sub td { color: var(--w-ink); font-weight: 700; }
+.gl-cmp2 tr.gl-cmp-sub td:first-child { font-weight: 400; color: var(--w-ink2); padding-left: 14px; }
+.gl-cmp2 tr.gl-cmp-head td { border-bottom-color: transparent; }
+.gl-cmp2 tbody tr:last-child td { border-bottom: 0; }
 .gl-cmp-wrap { overflow-x: auto; }
 .gl-cmp { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
 .gl-cmp th { text-align: right; font-weight: 600; color: var(--w-ink2); padding: 6px 4px; border-bottom: 1px solid var(--w-line, #E5E1EC); }
@@ -986,6 +1005,8 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
     <section class="st-card gl-goal" data-draw="gl_calls" data-source="gl_calls_month"></section>
     <section class="st-card gl-goal" data-draw="gl_resched"></section>
   </div>
+
+  <section class="st-card gl-wide" id="gl-calls-detail" data-draw="gl_calls_detail" data-source="gl_calls_release"></section>
 
   <div class="gl-goals">
     <section class="st-sec gl-sec">
@@ -3064,7 +3085,7 @@ const glLoader = (num) => ({
     if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Query failed'));
     if (!a || !a.data || !Array.isArray(a.data.rows)) throw new Error('Metabase gave no rows');
     const cols = a.data.cols.map((c) => c.name);
-    return { columns: cols, rows: a.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, c === 'DAY' || c === 'WHEN_CALLED' || c === 'ARM' || c === 'LOST_AT' || c === 'REASON' || c === 'BUILD' ? String(r[i]) : Number(r[i] || 0)]))) };
+    return { columns: cols, rows: a.data.rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, c === 'DAY' || c === 'WHEN_CALLED' || c === 'ARM' || c === 'LOST_AT' || c === 'REASON' || c === 'BUILD' || c === 'GRP' ? String(r[i]) : Number(r[i] || 0)]))) };
   },
 });
 dash.loader('goal_addr', glLoader());
@@ -3375,10 +3396,11 @@ dash.calc('gl_calls_release', {
   },
 });
 // "Feature released" block inside the Goal 2 card: the same table as shared on 7 Dec, refreshed daily.
-const glCallsRelease = () => {
+// full=false: compact block inside the Goal 2 card (headline + link); full=true: the wide panel under the goal cards.
+const glCallsRelease = (full) => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const fs = d3.utcFormat('%-d %b'), f = d3.utcFormat('%-d %b %Y'), p = d3.utcParse('%Y-%m-%d');
-  const wrap = el('div', 'gl-rel');
+  const wrap = el('div', full ? 'gl-rel gl-rel-full' : 'gl-rel');
   const head = el('div', 'gl-rel-head');
   head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live'));
   wrap.append(head);
@@ -3396,7 +3418,13 @@ const glCallsRelease = () => {
   const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
   const before = `${fs(p(d.before_from))}–${fs(p(d.before_to))}`, after = `${fs(p(d.first_full))}–${fs(p(d.last_day))}`;
   hero.append(el('b', 'st-num', `${glSigned(ch(bA, aA))} calls to Wiom per booking`), el('span', null, `Calls to Wiom (Ameyo) per 100 bookings, ${after} against ${before} (${d.days} days each).`));
-  wrap.append(hero);
+  if (!full) {
+    wrap.append(hero);
+    const go = el('a', 'st-nav-a', 'See the full before/after table below ↓'); go.href = '#gl-calls-detail';
+    go.addEventListener('click', (e) => { e.preventDefault(); document.getElementById('gl-calls-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    wrap.append(go);
+    return wrap;
+  }
   // Main table: totals for the same number of days, change, and per 100 bookings.
   const n0 = (v) => (v == null ? '—' : glN(Math.round(v))), f1 = (v) => (v == null ? '—' : v.toFixed(1));
   const table = (cols, rows) => {
@@ -3408,31 +3436,47 @@ const glCallsRelease = () => {
   const chg = (c, good) => { const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); return td; };
   // k = label, v(p) = value for a prefix (b_, a_, nb_, na_); the last two columns are customers not in J6, before → after.
   const row = (k, v, fmt, key, good) => {
-    const tr = el('tr', key ? 'gl-cmp-key' : null);
-    tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good),
-      el('td', 'st-num gl-cmp-sep', `${fmt(v('nb_'))} → ${fmt(v('na_'))}`), chg(ch(v('nb_'), v('na_')), good));
+    // a count row sits directly above its "per 100 bookings" row, so only the sub row carries the divider
+    const tr = el('tr', key ? 'gl-cmp-sub' : (good === 'head' ? 'gl-cmp-head' : null));
+    const c2 = chg(ch(v('nb_'), v('na_')), good === 'head' ? null : good); c2.classList.add('gl-cmp2-g2');
+    const b2 = el('td', 'st-num gl-cmp2-g2 gl-cmp2-start', fmt(v('nb_')));
+    tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good === 'head' ? null : good),
+      b2, el('td', 'st-num gl-cmp2-g2', fmt(v('na_'))), c2);
     return tr;
   };
   const tot = (k) => (p) => d[p + k], p100 = (k) => (p) => per(d[p + k], d[p + 'booked']);
-  wrap.append(table([`Totals, ${d.days} days`, `Before · ${before}`, `After · ${after}`, 'Change', 'Without J6 · before → after', 'Change'], [
+  const cmpTable = (rows) => {
+    const sc = el('div', 'gl-cmp2-wrap'), t = el('table', 'gl-cmp2'), th = el('thead'), r1 = el('tr'), r2 = el('tr');
+    const m = el('th', 'gl-cmp2-metric', `Totals, ${d.days} days each`); m.rowSpan = 2;
+    const g1 = el('th', null, 'All customers'); g1.colSpan = 3;
+    const g2 = el('th', 'gl-cmp2-g2 gl-cmp2-start', 'Without J6'); g2.colSpan = 3;
+    r1.append(m, g1, g2);
+    const h = (label, sub, cls) => { const x = el('th', cls || null, label); if (sub) x.append(el('small', null, sub)); return x; };
+    r2.append(h('Before', before), h('After', after), h('Change'),
+      h('Before', before, 'gl-cmp2-g2 gl-cmp2-start'), h('After', after, 'gl-cmp2-g2'), h('Change', null, 'gl-cmp2-g2'));
+    th.append(r1, r2); t.append(th);
+    const tb = el('tbody'); for (const r of rows) tb.append(r); t.append(tb); sc.append(t); return sc;
+  };
+  wrap.append(cmpTable([
     row('Bookings', tot('booked'), n0),
     row('Chat call icon taps', tot('taps'), n0),
-    row('Calls to Wiom from the chat icon, app log', tot('app'), n0),
+    row('Calls to Wiom from the chat icon, app log', tot('app'), n0, false, 'head'),
     row('per 100 bookings', p100('app'), f1, true, 'down'),
-    row('Calls to Wiom, Ameyo', tot('ameyo'), n0),
+    row('Calls to Wiom, Ameyo', tot('ameyo'), n0, false, 'head'),
     row('per 100 bookings', p100('ameyo'), f1, true, 'down'),
-    row('Calls to Wiom, IVR log', tot('ivr'), n0),
+    row('Calls to Wiom, IVR log', tot('ivr'), n0, false, 'head'),
     row('per 100 bookings', p100('ivr'), f1, true, 'down'),
-    row('Calls to technician', tot('tech'), n0),
+    row('Calls to technician', tot('tech'), n0, false, 'head'),
     row('per 100 bookings', p100('tech'), f1, true),
   ]));
   // Where the taps went, and what people did in the pop-up (after side only).
   const share = (k, v, of) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', 'st-num', n0(v)), el('td', 'st-num', glPct(of ? v / of : null, 0))); return tr; };
   const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer - d.a_old_app);
-  wrap.append(table([`Where the ${n0(d.a_taps)} icon taps went (after)`, 'Taps', '% of taps'], [
+  const pair = el('div', 'gl-rel-pair'); wrap.append(pair);
+  pair.append(table([`Where the ${n0(d.a_taps)} icon taps went (after)`, 'Taps', '% of taps'], [
     share('Opened the pop-up', d.a_sheet, d.a_taps), share('New app, dialled Wiom directly', d.a_dialer, d.a_taps), share('Old app, dialled Wiom directly', d.a_old_app, d.a_taps), share('Not recorded', other, d.a_taps)]));
   const closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
-  wrap.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
+  pair.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
     share('Closed without calling', closed, d.a_sheet), share('Tapped Wiom', d.a_row_wiom, d.a_sheet), share('Tapped the technician', d.a_row_eng, d.a_sheet)]));
   wrap.append(glSigBox([[`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
     [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
@@ -3583,8 +3627,9 @@ dash.draw('gl_calls', (box) => {
       ['Change vs October statistically significant?', glSigText(glSigGet(r, 'sig'))]],
   });
   if (glSigGet(r, 'sig')) box.querySelector('.st-meta').after(glSigBox([[`${glSigned(r.change_vs_oct)} vs October`, glSigGet(r, 'sig'), 'the change in calls per day against October']]));
-  box.append(glCallsRelease());
+  box.append(glCallsRelease(false));
 });
+dash.draw('gl_calls_detail', (box) => { box.replaceChildren(glCallsRelease(true)); });
 // Goal 3: cancellations of customers who asked in chat for a different install date. Measured by reading every
 // customer-typed chat once a month (not a daily query), so the numbers here are fixed until the next read.
 const GL_RESCHED = { month: 'November 2026', asked: 1494, cancelled: 879, installed: 550, waiting: 65, sooner: 565, later: 192, unclear: 122, all_cancels: 8749 };
