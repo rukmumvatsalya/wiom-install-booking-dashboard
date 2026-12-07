@@ -977,7 +977,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our three goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 2 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
@@ -3068,8 +3068,7 @@ const glLoader = (num) => ({
 });
 dash.loader('goal_addr', glLoader());
 dash.loader('goal_calls', glLoader());
-dash.loader('goal_calls_build', glLoader());
-dash.loader('goal_bookings', glLoader());
+dash.loader('goal_popup', glLoader());
 dash.loader('goal_call_when', glLoader());
 const GL_WHEN = ['before_slot', 'on_slot_day', 'grace', 'after_slot', 'cancelled', 'other'];
 dash.calc('gl_when', {
@@ -3339,88 +3338,40 @@ dash.draw('bi_tbl', (tbody) => {
     tbody.append(tr);
   }
 });
-// Goal 2 feature (GROW-288, chat call icon opens the net status first), released 2 Dec 2026.
-const GL_CALLS_REL = '2026-12-02';
-dash.calc('gl_calls_release', {
-  title: 'Goal 2 feature release: calls per day before vs since',
-  description: 'Calls to Wiom and calls to the engineer per full day, only from customers whose setup was in progress (booking confirmed, engineer assigned, not yet installed or cancelled): the full days since GROW-288 reached everyone (3 Dec) against the same number of days ending on the release day (2 Dec); this replaces the 14 days before GROW-288 went live on 2 Dec 2026 against the full days since; today is left out.',
-  inputs: ['goal_calls_build', 'goal_bookings'],
-  fn: (build, bookings) => {
-    const bk = new Map(bookings.map((r) => [r.DAY, r.BOOKED]));
-    // Only customers whose setup is in progress (booking confirmed, engineer assigned, not yet installed or cancelled):
-    // their calls to Wiom and to the engineer inside that window, summed over app builds per day.
-    const calls = d3.rollups(build, (v) => ({ WIOM: d3.sum(v, (r) => r.CALLS), CSP: d3.sum(v, (r) => r.CSP_CALLS), OPEN: d3.sum(v, (r) => r.WAITING) }), (r) => r.DAY)
-      .map(([DAY, o]) => ({ DAY, ...o, BOOKED: bk.get(DAY) ?? null, WIOM100: bk.get(DAY) ? o.WIOM / bk.get(DAY) * 100 : null, CSP100: bk.get(DAY) ? o.CSP / bk.get(DAY) * 100 : null })).sort((x, y) => (x.DAY < y.DAY ? -1 : 1));
-    // the last day in the snapshot is always partial (taken ~4 am IST), so it is left out too
-    const lastData = calls.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL;
-    // Same number of days on both sides (Rukmum, 7 Dec): since = full days after the release day (100% from 3 Dec);
-    // before = the same number of days ending on the release day itself (2 Dec, when few had the new app).
-    const post = calls.filter((r) => r.DAY > rel && r.DAY < today);
-    const from = glAddDays(rel, -Math.max(post.length, 1) + 1);
-    const pre = calls.filter((r) => r.DAY >= from && r.DAY <= rel);
-    const s = (a, k) => d3.sum(a, (r) => r[k]);
-    const per = (a, k) => (a.length ? s(a, k) / a.length : null);
-    const share = (a) => { const w = s(a, 'WIOM'), c = s(a, 'CSP'); return w + c ? c / (w + c) : null; };
-    const bw = per(pre, 'WIOM'), aw = per(post, 'WIOM'), bc = per(pre, 'CSP'), ac = per(post, 'CSP');
-    const tw = glTTest(pre.map((r) => r.WIOM), post.map((r) => r.WIOM));
-    const tc = glTTest(pre.map((r) => r.CSP), post.map((r) => r.CSP));
-    // Read against volume (Rukmum, 7 Dec): totals over the same days, and calls per 100 bookings confirmed; tested on the daily rates.
-    const r100 = (a, k) => { const o = s(a, 'BOOKED'); return o ? s(a, k) / o * 100 : null; };
-    const b100w = r100(pre, 'WIOM'), a100w = r100(post, 'WIOM'), b100c = r100(pre, 'CSP'), a100c = r100(post, 'CSP');
-    const t100w = glTTest(pre.map((r) => r.WIOM100), post.map((r) => r.WIOM100)), t100c = glTTest(pre.map((r) => r.CSP100), post.map((r) => r.CSP100));
-    const ch = (b, a) => (b && a != null ? a / b - 1 : null);
-    return [{ ...glSigCols('sig_w100', t100w), ...glSigCols('sig_c100', t100c),
-      before_booked_n: s(pre, 'BOOKED'), after_booked_n: s(post, 'BOOKED'), before_wiom_n: s(pre, 'WIOM'), after_wiom_n: s(post, 'WIOM'), before_csp_n: s(pre, 'CSP'), after_csp_n: s(post, 'CSP'),
-      before_w100: b100w, after_w100: a100w, w100_change: ch(b100w, a100w), before_c100: b100c, after_c100: a100c, c100_change: ch(b100c, a100c), ...glSigCols('sig_calls', tw), ...glSigCols('sig_csp', tc), release: rel, before_from: from, before_days: pre.length, days: post.length, first_full: glAddDays(rel, 1), last_day: post.length ? post[post.length - 1].DAY : null,
-      before_wiom: bw, after_wiom: aw, change: bw && aw != null ? aw / bw - 1 : null,
-      before_csp: bc, after_csp: ac, csp_change: bc && ac != null ? ac / bc - 1 : null, before_share: share(pre), after_share: share(post) }];
-  },
-});
-// GROW-288 by app build: customers on the new build (2026_12_01+) against the old build, on the same full days since release.
-// Fair while the rollout is partial: both groups face the same days. Rate = calls per 100 waiting customers a day, and the share who called.
-dash.calc('gl_calls_build', {
-  title: 'Goal 2 feature: new app build vs old build, same days',
-  description: 'Full days since GROW-288 (2 Dec 2026), customers waiting for setup on the new build (2026_12_01 or later) against the old build: calls to Wiom per 100 waiting customers a day, the share who called, and the new build’s share of waiting customers on the last full day.',
-  inputs: ['goal_calls_build'],
-  fn: (rows) => {
-    const last = rows.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = last && last < glToday() ? last : glToday();
-    const post = rows.filter((r) => r.DAY > GL_CALLS_REL && r.DAY < today);
-    const agg = (b) => { const a = post.filter((r) => r.BUILD === b); const w = d3.sum(a, (r) => r.WAITING), c = d3.sum(a, (r) => r.CALLS), k = d3.sum(a, (r) => r.CALLERS); return { w, c, k, per100: w ? c / w * 100 : null, called: w ? k / w : null }; };
-    const n = agg('new'), o = agg('old');
-    const lastFull = post.reduce((m, r) => (r.DAY > m ? r.DAY : m), '');
-    const lw = post.filter((r) => r.DAY === lastFull), lwAll = d3.sum(lw, (r) => r.WAITING);
-    return [{ days: new Set(post.map((r) => r.DAY)).size, last_day: lastFull || null,
-      new_waiting: n.w, new_calls: n.c, new_callers: n.k, new_per100: n.per100, new_called: n.called,
-      old_waiting: o.w, old_calls: o.c, old_callers: o.k, old_per100: o.per100, old_called: o.called,
-      new_share: lwAll ? d3.sum(lw.filter((r) => r.BUILD === 'new'), (r) => r.WAITING) / lwAll : null,
-      new_waiting_last: d3.sum(lw.filter((r) => r.BUILD === 'new'), (r) => r.WAITING),
-      ...glSigCols('sig_build', glZProp(o.k, o.w, n.k, n.w)) }];
-  },
-});
-const glCallsBuild = () => {
-  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  const box = el('div', 'gl-sig');
-  box.append(el('span', 'gl-rel-eyebrow', 'Did the new app cut calls?'));
-  const d = glData('gl_calls_build')[0];
-  if (!d || !d.days) { box.append(el('p', 'gl-rel-note', !d && dash.data('gl_calls_build').status === 'error' ? 'Couldn’t load.' : !d ? 'Loading…' : 'Shows from the morning after the first full day.')); return box; }
-  const tiles = el('div', 'gl-rel-tiles');
-  const tile = (k, v, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, 'of customers with setup in progress called Wiom')); tiles.append(t); };
-  const lower = d.new_called != null && d.old_called != null && d.new_called < d.old_called;
-  tile('Old app', glPct(d.old_called));
-  tiles.append(el('span', 'gl-rel-arrow', 'vs'));
-  const t = glSigGet(d, 'sig_build');
-  tile('New app', glPct(d.new_called), lower && t && t.sig ? 'new' : '');
-  box.append(tiles);
-  const r = el('div', 'gl-sig-row');
-  r.append(el('span', `st-pill ${t && t.sig ? 'ok' : 'wait'}`, t && t.sig ? 'Significant' : 'Not significant yet'),
-    el('span', null, t && t.sig ? (lower ? 'New app customers call Wiom less.' : 'New app customers call Wiom more.') : `No clear difference yet. ${glPct(d.new_share, 0)} of customers with setup in progress have the new app.`));
-  box.append(r, el('p', 'gl-rel-note', `Setup in progress = booking done, engineer assigned, not yet installed or cancelled. ${d.days} full days since release.`));
-  return box;
+// Goal 2 feature (GROW-288): the chat call icon opens a net-status pop-up instead of dialling Wiom.
+// The app build went out on 1–2 Dec, but the pop-up sits behind a remote switch (callChoiceEnabled) that went on
+// 4 Dec 2026 at 15:06 IST (first chat_call_choice events). 4 Dec is a split day and is left out of both sides.
+const GL_CALLS_REL = '2026-12-04';
+// Poisson rate test: c1 calls over b1 bookings against c2 over b2 (log rate ratio).
+const glRateTest = (c1, b1, c2, b2) => {
+  if (!c1 || !c2 || !b1 || !b2) return null;
+  const z = Math.log((c2 / b2) / (c1 / b1)) / Math.sqrt(1 / c1 + 1 / c2), p = glNormP(z);
+  return { kind: 'share', p, sig: p < 0.05 };
 };
-// "Feature released" block inside the Goal 2 card.
+dash.calc('gl_calls_release', {
+  title: 'Goal 2 feature: call icon pop-up, after vs the same number of days before',
+  description: 'Full days after the pop-up switch went on (4 Dec 2026, 15:06) against the same number of days just before 4 Dec, only customers whose setup is in progress: bookings, chat call icon taps, where the taps went, pop-up button taps, calls to Wiom (Ameyo and IVR) and to the technician, each also per 100 bookings.',
+  inputs: ['goal_popup'],
+  fn: (rows) => {
+    // the last snapshot day is partial (taken ~4 am IST) and CleverTap lags a day, so it is left out
+    const lastData = rows.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL;
+    const post = rows.filter((r) => r.DAY > rel && r.DAY < today);
+    const n = post.length, from = glAddDays(rel, -Math.max(n, 1));
+    const pre = rows.filter((r) => r.DAY >= from && r.DAY < rel);
+    const s = (a, k) => d3.sum(a, (r) => r[k]);
+    const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
+      row_wiom: s(a, 'ROW_WIOM'), row_eng: s(a, 'ROW_ENGINEER'), ameyo: s(a, 'AMEYO_CALLS'), ivr: s(a, 'IVR_CALLS'), tech: s(a, 'TECH_CALLS') });
+    const B = side(pre), A = side(post);
+    const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? post[n - 1].DAY : null };
+    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; }
+    return [{ ...o, ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
+      ...glSigCols('sig_tech', glRateTest(B.tech, B.booked, A.tech, A.booked)) }];
+  },
+});
+// "Feature released" block inside the Goal 2 card: the same table as shared on 7 Dec, refreshed daily.
 const glCallsRelease = () => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  const f = d3.utcFormat('%-d %b %Y'), fs = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d');
+  const fs = d3.utcFormat('%-d %b'), f = d3.utcFormat('%-d %b %Y'), p = d3.utcParse('%Y-%m-%d');
   const wrap = el('div', 'gl-rel');
   const head = el('div', 'gl-rel-head');
   head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live'));
@@ -3430,39 +3381,50 @@ const glCallsRelease = () => {
   name.append(a); wrap.append(name);
   const d = glData('gl_calls_release')[0];
   if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_calls_release').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
-  wrap.append(el('p', 'gl-rel-date', `Released ${f(p(d.release))}${d.days ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} since` : ''}`));
-  wrap.append(el('p', 'gl-rel-note', 'A tap on the chat call icon now shows “आपके नेट का स्टेटस”: the booked day, the engineer and one number to call. After the happy code or a cancel, it still dials Wiom.'));
-  const n0 = (v) => (v == null ? '—' : glN(Math.round(v)));
-  if (!d.days) { wrap.append(el('p', 'gl-rel-note', `First full day is ${fs(p(d.first_full))}; numbers show the morning after.`)); }
-  else {
-    // Headline = calls against booking volume: calls to Wiom per 100 bookings in progress, same number of days each side.
-    const better = d.w100_change != null && d.w100_change < 0;
-    const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
-    const range = `${fs(p(d.before_from))}–${fs(p(d.release))} vs ${fs(p(d.first_full))}–${fs(p(d.last_day))}`;
-    hero.append(el('b', 'st-num', d.w100_change == null ? '—' : `${glSigned(d.w100_change)} calls per booking`),
-      el('span', null, `Calls to Wiom per 100 bookings, ${range} (${d.days} days each).`));
-    wrap.append(hero);
-    // Same days, side by side: bookings, then calls, then calls per 100 bookings in progress.
-    const f1 = (v) => (v == null ? '—' : v.toFixed(1));
-    const sc = el('div', 'gl-cmp-wrap'), t = el('table', 'gl-cmp');
-    const hr = el('tr'); for (const h of [`Total over ${d.days} days`, `Before · ${fs(p(d.before_from))}–${fs(p(d.release))}`, `Since · ${fs(p(d.first_full))}–${fs(p(d.last_day))}`, 'Change']) hr.append(el('th', null, h));
-    const th = el('thead'); th.append(hr); t.append(th);
-    const tb = el('tbody');
-    const row = (k, b4, af, fmt, cls, good) => {
-      const tr = el('tr', cls || null); const c = b4 && af != null ? af / b4 - 1 : null;
-      tr.append(el('td', null, k), el('td', 'st-num', fmt(b4)), el('td', 'st-num', fmt(af)));
-      const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); tr.append(td); tb.append(tr);
-    };
-    row('Bookings', d.before_booked_n, d.after_booked_n, n0);
-    row('Calls to Wiom', d.before_wiom_n, d.after_wiom_n, n0);
-    row('per 100 bookings', d.before_w100, d.after_w100, f1, 'gl-cmp-key', 'down');
-    row('Calls to the engineer', d.before_csp_n, d.after_csp_n, n0);
-    row('per 100 bookings', d.before_c100, d.after_c100, f1, 'gl-cmp-key');
-    t.append(tb); sc.append(t); wrap.append(sc);
-    wrap.append(glCallsBuild());
-    wrap.append(glSigBox([[`${glSigned(d.w100_change)} calls to Wiom per booking`, glSigGet(d, 'sig_w100'), 'the change in calls to Wiom per booking'], [`${glSigned(d.c100_change)} calls to the engineer per booking`, glSigGet(d, 'sig_c100'), 'the change in calls to the engineer per booking']]));
-  }
-  wrap.append(el('p', 'gl-rel-note', `Bookings = bookings confirmed. Calls count only from customers whose setup is in progress (booking done, engineer assigned, not yet installed or cancelled). Both sides cover the same number of days; the release day sits in “before” because the app reached everyone on 3 Dec. Today is left out.`));
+  wrap.append(el('p', 'gl-rel-date', `Switched on ${f(p(d.release))}, 3:06 pm${d.days ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} since` : ''}`));
+  wrap.append(el('p', 'gl-rel-note', 'A tap on the chat call icon now opens “आपके नेट का स्टेटस”: the booked day, the engineer and one number to call. Before, every tap dialled Wiom.'));
+  if (!d.days) { wrap.append(el('p', 'gl-rel-note', `First full day is ${fs(p(d.first_full))}; numbers show the morning after.`)); return wrap; }
+  const per = (c, b) => (b ? c / b * 100 : null), ch = (x, y) => (x && y != null ? y / x - 1 : null);
+  const bA = per(d.b_ameyo, d.b_booked), aA = per(d.a_ameyo, d.a_booked);
+  const better = aA != null && bA != null && aA < bA;
+  const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
+  const before = `${fs(p(d.before_from))}–${fs(p(d.before_to))}`, after = `${fs(p(d.first_full))}–${fs(p(d.last_day))}`;
+  hero.append(el('b', 'st-num', `${glSigned(ch(bA, aA))} calls to Wiom per booking`), el('span', null, `Calls to Wiom (Ameyo) per 100 bookings, ${after} against ${before} (${d.days} days each).`));
+  wrap.append(hero);
+  // Main table: totals for the same number of days, change, and per 100 bookings.
+  const n0 = (v) => (v == null ? '—' : glN(Math.round(v))), f1 = (v) => (v == null ? '—' : v.toFixed(1));
+  const table = (cols, rows) => {
+    const sc = el('div', 'gl-cmp-wrap'), t = el('table', 'gl-cmp'), tr0 = el('tr');
+    for (const h of cols) tr0.append(el('th', null, h));
+    const th = el('thead'); th.append(tr0); t.append(th);
+    const tb = el('tbody'); for (const r of rows) tb.append(r); t.append(tb); sc.append(t); return sc;
+  };
+  const row = (k, b4, af, fmt, key, good) => {
+    const tr = el('tr', key ? 'gl-cmp-key' : null), c = ch(b4, af);
+    tr.append(el('td', null, k), el('td', 'st-num', fmt(b4)), el('td', 'st-num', fmt(af)));
+    const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); tr.append(td); return tr;
+  };
+  wrap.append(table([`Totals, ${d.days} days`, `Before · ${before}`, `After · ${after}`, 'Change'], [
+    row('Bookings', d.b_booked, d.a_booked, n0),
+    row('Chat call icon taps', d.b_taps, d.a_taps, n0),
+    row('Calls to Wiom, Ameyo', d.b_ameyo, d.a_ameyo, n0),
+    row('per 100 bookings', per(d.b_ameyo, d.b_booked), aA, f1, true, 'down'),
+    row('Calls to Wiom, IVR log', d.b_ivr, d.a_ivr, n0),
+    row('per 100 bookings', per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked), f1, true, 'down'),
+    row('Calls to technician', d.b_tech, d.a_tech, n0),
+    row('per 100 bookings', per(d.b_tech, d.b_booked), per(d.a_tech, d.a_booked), f1, true),
+  ]));
+  // Where the taps went, and what people did in the pop-up (after side only).
+  const share = (k, v, of) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', 'st-num', n0(v)), el('td', 'st-num', glPct(of ? v / of : null, 0))); return tr; };
+  const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer);
+  wrap.append(table([`Where the ${n0(d.a_taps)} icon taps went (after)`, 'Taps', '% of taps'], [
+    share('Opened the pop-up', d.a_sheet, d.a_taps), share('Dialled Wiom directly', d.a_dialer, d.a_taps), share('Not recorded', other, d.a_taps)]));
+  const closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
+  wrap.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
+    share('Closed without calling', closed, d.a_sheet), share('Tapped Wiom', d.a_row_wiom, d.a_sheet), share('Tapped the technician', d.a_row_eng, d.a_sheet)]));
+  wrap.append(glSigBox([[`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
+    [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. Before the switch every icon tap dialled Wiom. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
@@ -3472,22 +3434,21 @@ dash.draw('ft_calls', (box) => {
   const f = d3.utcFormat('%-d %b %Y'), p = d3.utcParse('%Y-%m-%d');
   const top = el('div', 'st-card-top'); top.append(el('span', 'st-id', 'GROW-288'), el('span', 'st-pill live', 'Live'));
   box.append(top, el('h3', null, 'Chat call icon opens the net status'),
-    el('p', 'st-card-what', 'A tap on the call icon in chat shows “आपके नेट का स्टेटस”: booked day, engineer and one number to call, before anyone is called. Measured on Goal 2, calls to Wiom per day, not the 90% rate.'));
+    el('p', 'st-card-what', 'A tap on the call icon in chat shows “आपके नेट का स्टेटस”: booked day, engineer and one number to call, before anyone is called. Measured on Goal 2: calls to Wiom per booking, not the 90% rate.'));
   const d = glData('gl_calls_release')[0];
-  const n0 = (v) => (v == null ? '—' : `${glN(Math.round(v))}/day`);
+  const per = (c, b) => (b ? c / b * 100 : null), f1 = (v) => (v == null ? '—' : v.toFixed(1));
+  const bA = d ? per(d.b_ameyo, d.b_booked) : null, aA = d && d.days ? per(d.a_ameyo, d.a_booked) : null;
   const big = el('div', 'st-big');
-  big.append(el('span', 'st-big-num st-num', d && d.days ? n0(d.after_wiom) : '—'), el('span', 'st-big-lbl', d && d.days ? 'calls to Wiom since release' : 'calls to Wiom since release · first full day 3 Dec'));
-  box.append(big, el('p', 'st-dayn', `Released ${f(p(GL_CALLS_REL))}${d ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} of data` : ''}`));
+  big.append(el('span', 'st-big-num st-num', aA == null ? '—' : glSigned(aA / bA - 1)), el('span', 'st-big-lbl', 'calls to Wiom per booking, after vs before'));
+  box.append(big, el('p', 'st-dayn', `Switched on ${f(p(GL_CALLS_REL))}${d ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} of data` : ''}`));
   const meta = el('dl', 'st-meta');
   const row = (k, v) => meta.append(el('dt', null, k), el('dd', 'st-num', v));
   if (!d) row('Numbers', dash.data('gl_calls_release').status === 'error' ? 'Couldn’t load' : 'Loading…');
   else {
-    row(`Before: ${d.before_days} days to release day`, n0(d.before_wiom));
-    row('Change since release', d.change == null ? '—' : glSigned(d.change));
-    row('Share to the engineer, before → since', `${glPct(d.before_share, 0)} → ${d.days ? glPct(d.after_share, 0) : '—'}`);
-    row('Calls to Wiom per 100 bookings', `${d.before_w100 == null ? '—' : d.before_w100.toFixed(1)} → ${d.days && d.after_w100 != null ? d.after_w100.toFixed(1) : '—'}`);
-    row('Change per booking statistically significant?', d.days ? glSigText(glSigGet(d, 'sig_w100')) : 'Too early');
-    row('Calls to the engineer, before → since', `${n0(d.before_csp)} → ${d.days ? n0(d.after_csp) : '—'}`);
+    row('Calls to Wiom per 100 bookings (Ameyo), before → after', `${f1(bA)} → ${f1(aA)}`);
+    row('Icon taps that opened the pop-up', d.days ? glPct(d.a_taps ? d.a_sheet / d.a_taps : null, 0) : '—');
+    row('Pop-ups closed without calling', d.days ? glPct(d.a_sheet ? Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng) / d.a_sheet : null, 0) : '—');
+    row('Statistically significant?', d.days ? glSigText(glSigGet(d, 'sig_ameyo')) : 'Too early');
   }
   const a = el('a', 'st-nav-a', 'See it on Goal 2 in Goals →'); a.href = '#';
   a.addEventListener('click', (e) => { e.preventDefault(); dash.setParams({ tab: 'goals' }); });
