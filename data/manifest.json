@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-07T07:16:21.336Z",
+ "generated_at": "2026-12-07T08:49:01.091Z",
  "files": {
   "booking_events|booking_since=2026-11-04": "booking_events-35ef665b15.json",
   "booking_install|": "booking_install-6e25e0e024.json",
@@ -21,10 +21,9 @@
   "funnel_daily|days=14|since=2026-11-07": "funnel_daily-cf89353340.json",
   "fw_pb|": "fw_pb-752db96678.json",
   "goal_addr|": "goal_addr-b9244c5769.json",
-  "goal_bookings|": "goal_bookings-3905e69c58.json",
   "goal_call_when|": "goal_call_when-7443bcb969.json",
   "goal_calls|": "goal_calls-007540f6f5.json",
-  "goal_calls_build|": "goal_calls_build-a9758825fe.json",
+  "goal_popup|": "goal_popup-649032cad2.json",
   "pay_daily|booking_since=2026-11-04|since=2026-11-30": "pay_daily-58ff4b2c15.json",
   "pay_daily|booking_since=2026-11-04|since=2026-11-23": "pay_daily-12f8e1f733.json",
   "pay_daily|booking_since=2026-11-04|since=2026-11-07": "pay_daily-af2464cbc5.json",
