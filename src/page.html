@@ -347,7 +347,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-rel-tile small { font-size: 12px; color: var(--w-ink2); }
 /* Before/after comparison with two column groups (all customers, without J6) */
 .gl-cmp2-wrap { overflow-x: auto; margin: 4px -14px 0; padding: 0 14px; }
-.gl-cmp2 { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.gl-cmp2 { width: 100%; min-width: 520px; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .gl-cmp2 th, .gl-cmp2 td { padding: 8px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--w-border); }
 .gl-cmp2 th { font-weight: 600; color: var(--w-ink2); vertical-align: bottom; }
 .gl-cmp2 th small { display: block; font-size: 11px; font-weight: 400; color: var(--w-ink3); margin-top: 2px; }
@@ -360,6 +360,10 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-cmp2 tr.gl-cmp-sub td:first-child { font-weight: 400; color: var(--w-ink2); padding-left: 14px; }
 .gl-cmp2 tr.gl-cmp-head td { border-bottom-color: transparent; }
 .gl-cmp2 tbody tr:last-child td { border-bottom: 0; }
+.gl-cmp2 thead tr:only-child th { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--w-ink2); text-align: right; border-bottom: 1px solid var(--w-border2); padding-bottom: 8px; }
+.gl-cmp2 thead tr:only-child th.gl-cmp2-metric { text-align: left; }
+.gl-cmp2 tr.gl-cmp2-sec td { padding-top: 18px; padding-bottom: 6px; font-weight: 700; color: var(--w-ink); text-align: left; padding-left: 0; border-bottom: 2px solid var(--w-ink3); }
+.gl-cmp2 tr.gl-cmp2-sec td small { display: inline; margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--w-ink3); }
 .gl-cmp-wrap { overflow-x: auto; }
 .gl-cmp { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
 .gl-cmp th { text-align: right; font-weight: 600; color: var(--w-ink2); padding: 6px 4px; border-bottom: 1px solid var(--w-line, #E5E1EC); }
@@ -3339,12 +3343,16 @@ dash.calc('gl_calls_release', {
     // app = calls to Wiom started from the chat call icon (CleverTap): before the switch every tap dialled Wiom; after it,
     // taps on old builds + new-build taps that dialled Wiom directly + the Wiom button inside the pop-up.
     const app = (r) => (r.DAY < rel ? r.SUPPORT_CALL : (r.TAPS_OLD_APP || 0) + r.NEW_ICON_DIALER + r.ROW_WIOM);
-    const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), old_app: s(a, 'TAPS_OLD_APP'), app: d3.sum(a, app), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
+    // eng = calls to the engineer started in chat (CleverTap): the engineer's contact card in chat (call_rohit_icon_clicked)
+    // + the engineer button in the pop-up once the dialler opens (chat_call_choice_call_placed). Separate events, no overlap.
+    const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), old_app: s(a, 'TAPS_OLD_APP'), app: d3.sum(a, app),
+      eng: s(a, 'ROHIT_ICON') + s(a, 'CALL_PLACED'), eng_card: s(a, 'ROHIT_ICON'), chat_all: d3.sum(a, app) + s(a, 'ROHIT_ICON') + s(a, 'CALL_PLACED'), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
       row_wiom: s(a, 'ROW_WIOM'), row_eng: s(a, 'ROW_ENGINEER'), ameyo: s(a, 'AMEYO_CALLS'), ivr: s(a, 'IVR_CALLS'), tech: s(a, 'TECH_CALLS') });
-    const B = side(pre), A = side(post), nj = (a) => a.filter((r) => r.GRP !== 'J6'), NB = side(nj(pre)), NA = side(nj(post));
+    const B = side(pre), A = side(post);
     const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? postDays[n - 1] : null };
-    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; o[`nb_${k}`] = NB[k]; o[`na_${k}`] = NA[k]; }
-    return [{ ...o, ...glSigCols('sig_app', glRateTest(B.app, B.booked, A.app, A.booked)), ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
+    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; }
+    return [{ ...o, ...glSigCols('sig_app', glRateTest(B.app, B.booked, A.app, A.booked)), ...glSigCols('sig_eng', glRateTest(B.eng, B.booked, A.eng, A.booked)),
+      ...glSigCols('sig_chat', glRateTest(B.chat_all, B.booked, A.chat_all, A.booked)), ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
       ...glSigCols('sig_tech', glRateTest(B.tech, B.booked, A.tech, A.booked)) }];
   },
 });
@@ -3387,39 +3395,37 @@ const glCallsRelease = (full) => {
     const tb = el('tbody'); for (const r of rows) tb.append(r); t.append(tb); sc.append(t); return sc;
   };
   const chg = (c, good) => { const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); return td; };
-  // k = label, v(p) = value for a prefix (b_, a_, nb_, na_); the last two columns are customers not in J6, before → after.
+  // k = label, v(p) = value for a prefix (b_ before, a_ after); a count row sits directly above its "per 100 bookings" row.
   const row = (k, v, fmt, key, good) => {
-    // a count row sits directly above its "per 100 bookings" row, so only the sub row carries the divider
     const tr = el('tr', key ? 'gl-cmp-sub' : (good === 'head' ? 'gl-cmp-head' : null));
-    const c2 = chg(ch(v('nb_'), v('na_')), good === 'head' ? null : good); c2.classList.add('gl-cmp2-g2');
-    const b2 = el('td', 'st-num gl-cmp2-g2 gl-cmp2-start', fmt(v('nb_')));
-    tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good === 'head' ? null : good),
-      b2, el('td', 'st-num gl-cmp2-g2', fmt(v('na_'))), c2);
+    tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good === 'head' ? null : good));
     return tr;
   };
+  const section = (k, sub) => { const tr = el('tr', 'gl-cmp2-sec'), td = el('td', null, k); td.colSpan = 4; if (sub) td.append(el('small', null, sub)); tr.append(td); return tr; };
   const tot = (k) => (p) => d[p + k], p100 = (k) => (p) => per(d[p + k], d[p + 'booked']);
   const cmpTable = (rows) => {
-    const sc = el('div', 'gl-cmp2-wrap'), t = el('table', 'gl-cmp2'), th = el('thead'), r1 = el('tr'), r2 = el('tr');
-    const m = el('th', 'gl-cmp2-metric', `Totals, ${d.days} days each`); m.rowSpan = 2;
-    const g1 = el('th', null, 'All customers'); g1.colSpan = 3;
-    const g2 = el('th', 'gl-cmp2-g2 gl-cmp2-start', 'Without J6'); g2.colSpan = 3;
-    r1.append(m, g1, g2);
+    const sc = el('div', 'gl-cmp2-wrap'), t = el('table', 'gl-cmp2'), th = el('thead'), r = el('tr');
     const h = (label, sub, cls) => { const x = el('th', cls || null, label); if (sub) x.append(el('small', null, sub)); return x; };
-    r2.append(h('Before', before), h('After', after), h('Change'),
-      h('Before', before, 'gl-cmp2-g2 gl-cmp2-start'), h('After', after, 'gl-cmp2-g2'), h('Change', null, 'gl-cmp2-g2'));
-    th.append(r1, r2); t.append(th);
-    const tb = el('tbody'); for (const r of rows) tb.append(r); t.append(tb); sc.append(t); return sc;
+    r.append(h(`Totals, ${d.days} days each`, null, 'gl-cmp2-metric'), h('Before', before), h('After', after), h('Change'));
+    th.append(r); t.append(th);
+    const tb = el('tbody'); for (const x of rows) tb.append(x); t.append(tb); sc.append(t); return sc;
   };
   wrap.append(cmpTable([
     row('Bookings', tot('booked'), n0),
     row('Chat call icon taps', tot('taps'), n0),
-    row('Calls to Wiom from the chat icon, app log', tot('app'), n0, false, 'head'),
+    section('Calls started from the chat', 'App log (CleverTap): taps that opened the phone’s dialler'),
+    row('To Wiom', tot('app'), n0, false, 'head'),
     row('per 100 bookings', p100('app'), f1, true, 'down'),
-    row('Calls to Wiom, Ameyo', tot('ameyo'), n0, false, 'head'),
+    row('To the engineer', tot('eng'), n0, false, 'head'),
+    row('per 100 bookings', p100('eng'), f1, true, 'down'),
+    row('Wiom + engineer', tot('chat_all'), n0, false, 'head'),
+    row('per 100 bookings', p100('chat_all'), f1, true, 'down'),
+    section('Calls that reached Wiom or the engineer', 'Call logs: real calls, from the chat or any other route'),
+    row('To Wiom, Ameyo', tot('ameyo'), n0, false, 'head'),
     row('per 100 bookings', p100('ameyo'), f1, true, 'down'),
-    row('Calls to Wiom, IVR log', tot('ivr'), n0, false, 'head'),
+    row('To Wiom, IVR log', tot('ivr'), n0, false, 'head'),
     row('per 100 bookings', p100('ivr'), f1, true, 'down'),
-    row('Calls to technician', tot('tech'), n0, false, 'head'),
+    row('To the engineer, masked-call log', tot('tech'), n0, false, 'head'),
     row('per 100 bookings', p100('tech'), f1, true),
   ]));
   // Where the taps went, and what people did in the pop-up (after side only).
@@ -3431,10 +3437,12 @@ const glCallsRelease = (full) => {
   const closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
   pair.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
     share('Closed without calling', closed, d.a_sheet), share('Tapped Wiom', d.a_row_wiom, d.a_sheet), share('Tapped the technician', d.a_row_eng, d.a_sheet)]));
-  wrap.append(glSigBox([[`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
+  wrap.append(glSigBox([[`Calls started from the chat (Wiom + engineer) per booking: ${glSigned(ch(per(d.b_chat_all, d.b_booked), per(d.a_chat_all, d.a_booked)))}`, glSigGet(d, 'sig_chat'), 'the change in calls started from the chat per booking'],
+    [`Calls to the engineer from the chat per booking: ${glSigned(ch(per(d.b_eng, d.b_booked), per(d.a_eng, d.a_booked)))}`, glSigGet(d, 'sig_eng'), 'the change in calls to the engineer started from the chat per booking'],
+    [`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
     [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
     [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
-  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. Without J6 = customers whose first payment summary before their latest booking was not the J6 flow (J5, older flows, or no app tag), compared before → after on the same days. 4 Dec (switch day) and today are left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. Engineer from the chat = the call button on the engineer’s contact card in chat, plus the engineer button in the pop-up; the masked-call log counts calls that actually went through to the engineer. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
