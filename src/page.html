@@ -3311,7 +3311,7 @@ dash.calc('gl_calls_release', {
     // Only customers whose setup is in progress (booking confirmed, engineer assigned, not yet installed or cancelled):
     // their calls to Wiom and to the engineer inside that window, summed over app builds per day.
     const calls = d3.rollups(build, (v) => ({ WIOM: d3.sum(v, (r) => r.CALLS), CSP: d3.sum(v, (r) => r.CSP_CALLS), OPEN: d3.sum(v, (r) => r.WAITING) }), (r) => r.DAY)
-      .map(([DAY, o]) => ({ DAY, ...o, BOOKED: bk.get(DAY) ?? null, WIOM100: o.OPEN ? o.WIOM / o.OPEN * 100 : null, CSP100: o.OPEN ? o.CSP / o.OPEN * 100 : null })).sort((x, y) => (x.DAY < y.DAY ? -1 : 1));
+      .map(([DAY, o]) => ({ DAY, ...o, BOOKED: bk.get(DAY) ?? null, WIOM100: bk.get(DAY) ? o.WIOM / bk.get(DAY) * 100 : null, CSP100: bk.get(DAY) ? o.CSP / bk.get(DAY) * 100 : null })).sort((x, y) => (x.DAY < y.DAY ? -1 : 1));
     // the last day in the snapshot is always partial (taken ~4 am IST), so it is left out too
     const lastData = calls.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL;
     // Same number of days on both sides (Rukmum, 7 Dec): since = full days after the release day (100% from 3 Dec);
@@ -3325,13 +3325,13 @@ dash.calc('gl_calls_release', {
     const bw = per(pre, 'WIOM'), aw = per(post, 'WIOM'), bc = per(pre, 'CSP'), ac = per(post, 'CSP');
     const tw = glTTest(pre.map((r) => r.WIOM), post.map((r) => r.WIOM));
     const tc = glTTest(pre.map((r) => r.CSP), post.map((r) => r.CSP));
-    // Read against volume: calls per 100 bookings in progress (setup started, not done), tested on the daily rates.
-    const r100 = (a, k) => { const o = s(a, 'OPEN'); return o ? s(a, k) / o * 100 : null; };
+    // Read against volume (Rukmum, 7 Dec): totals over the same days, and calls per 100 bookings confirmed; tested on the daily rates.
+    const r100 = (a, k) => { const o = s(a, 'BOOKED'); return o ? s(a, k) / o * 100 : null; };
     const b100w = r100(pre, 'WIOM'), a100w = r100(post, 'WIOM'), b100c = r100(pre, 'CSP'), a100c = r100(post, 'CSP');
     const t100w = glTTest(pre.map((r) => r.WIOM100), post.map((r) => r.WIOM100)), t100c = glTTest(pre.map((r) => r.CSP100), post.map((r) => r.CSP100));
     const ch = (b, a) => (b && a != null ? a / b - 1 : null);
     return [{ ...glSigCols('sig_w100', t100w), ...glSigCols('sig_c100', t100c),
-      before_booked: per(pre, 'BOOKED'), after_booked: per(post, 'BOOKED'), before_open: per(pre, 'OPEN'), after_open: per(post, 'OPEN'),
+      before_booked_n: s(pre, 'BOOKED'), after_booked_n: s(post, 'BOOKED'), before_wiom_n: s(pre, 'WIOM'), after_wiom_n: s(post, 'WIOM'), before_csp_n: s(pre, 'CSP'), after_csp_n: s(post, 'CSP'),
       before_w100: b100w, after_w100: a100w, w100_change: ch(b100w, a100w), before_c100: b100c, after_c100: a100c, c100_change: ch(b100c, a100c), ...glSigCols('sig_calls', tw), ...glSigCols('sig_csp', tc), release: rel, before_from: from, before_days: pre.length, days: post.length, first_full: glAddDays(rel, 1), last_day: post.length ? post[post.length - 1].DAY : null,
       before_wiom: bw, after_wiom: aw, change: bw && aw != null ? aw / bw - 1 : null,
       before_csp: bc, after_csp: ac, csp_change: bc && ac != null ? ac / bc - 1 : null, before_share: share(pre), after_share: share(post) }];
@@ -3401,12 +3401,12 @@ const glCallsRelease = () => {
     const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
     const range = `${fs(p(d.before_from))}–${fs(p(d.release))} vs ${fs(p(d.first_full))}–${fs(p(d.last_day))}`;
     hero.append(el('b', 'st-num', d.w100_change == null ? '—' : `${glSigned(d.w100_change)} calls per booking`),
-      el('span', null, `Calls to Wiom per 100 bookings in progress, ${range} (${d.days} days each).`));
+      el('span', null, `Calls to Wiom per 100 bookings, ${range} (${d.days} days each).`));
     wrap.append(hero);
     // Same days, side by side: bookings, then calls, then calls per 100 bookings in progress.
     const f1 = (v) => (v == null ? '—' : v.toFixed(1));
     const sc = el('div', 'gl-cmp-wrap'), t = el('table', 'gl-cmp');
-    const hr = el('tr'); for (const h of ['Per day', `Before · ${fs(p(d.before_from))}–${fs(p(d.release))}`, `Since · ${fs(p(d.first_full))}–${fs(p(d.last_day))}`, 'Change']) hr.append(el('th', null, h));
+    const hr = el('tr'); for (const h of [`Total over ${d.days} days`, `Before · ${fs(p(d.before_from))}–${fs(p(d.release))}`, `Since · ${fs(p(d.first_full))}–${fs(p(d.last_day))}`, 'Change']) hr.append(el('th', null, h));
     const th = el('thead'); th.append(hr); t.append(th);
     const tb = el('tbody');
     const row = (k, b4, af, fmt, cls, good) => {
@@ -3414,17 +3414,16 @@ const glCallsRelease = () => {
       tr.append(el('td', null, k), el('td', 'st-num', fmt(b4)), el('td', 'st-num', fmt(af)));
       const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); tr.append(td); tb.append(tr);
     };
-    row('Bookings confirmed', d.before_booked, d.after_booked, n0);
-    row('Bookings in progress', d.before_open, d.after_open, n0);
-    row('Calls to Wiom', d.before_wiom, d.after_wiom, n0);
-    row('per 100 bookings in progress', d.before_w100, d.after_w100, f1, 'gl-cmp-key', 'down');
-    row('Calls to the engineer', d.before_csp, d.after_csp, n0);
-    row('per 100 bookings in progress', d.before_c100, d.after_c100, f1, 'gl-cmp-key');
+    row('Bookings', d.before_booked_n, d.after_booked_n, n0);
+    row('Calls to Wiom', d.before_wiom_n, d.after_wiom_n, n0);
+    row('per 100 bookings', d.before_w100, d.after_w100, f1, 'gl-cmp-key', 'down');
+    row('Calls to the engineer', d.before_csp_n, d.after_csp_n, n0);
+    row('per 100 bookings', d.before_c100, d.after_c100, f1, 'gl-cmp-key');
     t.append(tb); sc.append(t); wrap.append(sc);
     wrap.append(glCallsBuild());
-    wrap.append(glSigBox([[`${glSigned(d.w100_change)} calls to Wiom per booking`, glSigGet(d, 'sig_w100'), 'the change in calls to Wiom per booking in progress'], [`${glSigned(d.c100_change)} calls to the engineer per booking`, glSigGet(d, 'sig_c100'), 'the change in calls to the engineer per booking in progress']]));
+    wrap.append(glSigBox([[`${glSigned(d.w100_change)} calls to Wiom per booking`, glSigGet(d, 'sig_w100'), 'the change in calls to Wiom per booking'], [`${glSigned(d.c100_change)} calls to the engineer per booking`, glSigGet(d, 'sig_c100'), 'the change in calls to the engineer per booking']]));
   }
-  wrap.append(el('p', 'gl-rel-note', `Bookings in progress = booking done, engineer assigned, not yet installed or cancelled; calls count only from them. Both sides cover the same number of days; the release day sits in “before” because the app reached everyone on 3 Dec. Today is left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Bookings = bookings confirmed. Calls count only from customers whose setup is in progress (booking done, engineer assigned, not yet installed or cancelled). Both sides cover the same number of days; the release day sits in “before” because the app reached everyone on 3 Dec. Today is left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
@@ -3447,7 +3446,7 @@ dash.draw('ft_calls', (box) => {
     row(`Before: ${d.before_days} days to release day`, n0(d.before_wiom));
     row('Change since release', d.change == null ? '—' : glSigned(d.change));
     row('Share to the engineer, before → since', `${glPct(d.before_share, 0)} → ${d.days ? glPct(d.after_share, 0) : '—'}`);
-    row('Calls to Wiom per 100 bookings in progress', `${d.before_w100 == null ? '—' : d.before_w100.toFixed(1)} → ${d.days && d.after_w100 != null ? d.after_w100.toFixed(1) : '—'}`);
+    row('Calls to Wiom per 100 bookings', `${d.before_w100 == null ? '—' : d.before_w100.toFixed(1)} → ${d.days && d.after_w100 != null ? d.after_w100.toFixed(1) : '—'}`);
     row('Change per booking statistically significant?', d.days ? glSigText(glSigGet(d, 'sig_w100')) : 'Too early');
     row('Calls to the engineer, before → since', `${n0(d.before_csp)} → ${d.days ? n0(d.after_csp) : '—'}`);
   }
