@@ -361,6 +361,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-rel-tile span { font-size: 12px; font-weight: 600; color: var(--w-ink2); }
 .gl-rel-tile b { font-size: 20px; line-height: 26px; }
 .gl-rel-tile small { font-size: 12px; color: var(--w-ink2); }
+.gl-cmp td.gl-cmp-sep { border-left: 1px solid var(--w-border); padding-left: 12px; white-space: nowrap; }
 .gl-cmp-wrap { overflow-x: auto; }
 .gl-cmp { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; }
 .gl-cmp th { text-align: right; font-weight: 600; color: var(--w-ink2); padding: 6px 4px; border-bottom: 1px solid var(--w-line, #E5E1EC); }
@@ -3355,8 +3356,10 @@ dash.calc('gl_calls_release', {
   fn: (rows) => {
     // the last snapshot day is partial (taken ~4 am IST) and CleverTap lags a day, so it is left out
     const lastData = rows.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL;
+    // rows are one per day and group (J6 / not_J6): the day count comes from distinct days
     const post = rows.filter((r) => r.DAY > rel && r.DAY < today);
-    const n = post.length, from = glAddDays(rel, -Math.max(n, 1));
+    const postDays = [...new Set(post.map((r) => r.DAY))].sort();
+    const n = postDays.length, from = glAddDays(rel, -Math.max(n, 1));
     const pre = rows.filter((r) => r.DAY >= from && r.DAY < rel);
     const s = (a, k) => d3.sum(a, (r) => r[k]);
     // app = calls to Wiom started from the chat call icon (CleverTap): before the switch every tap dialled Wiom; after it,
@@ -3364,9 +3367,9 @@ dash.calc('gl_calls_release', {
     const app = (r) => (r.DAY < rel ? r.SUPPORT_CALL : (r.TAPS_OLD_APP || 0) + r.NEW_ICON_DIALER + r.ROW_WIOM);
     const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), old_app: s(a, 'TAPS_OLD_APP'), app: d3.sum(a, app), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
       row_wiom: s(a, 'ROW_WIOM'), row_eng: s(a, 'ROW_ENGINEER'), ameyo: s(a, 'AMEYO_CALLS'), ivr: s(a, 'IVR_CALLS'), tech: s(a, 'TECH_CALLS') });
-    const B = side(pre), A = side(post);
-    const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? post[n - 1].DAY : null };
-    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; }
+    const B = side(pre), A = side(post), nj = (a) => a.filter((r) => r.GRP !== 'J6'), NB = side(nj(pre)), NA = side(nj(post));
+    const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? postDays[n - 1] : null };
+    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; o[`nb_${k}`] = NB[k]; o[`na_${k}`] = NA[k]; }
     return [{ ...o, ...glSigCols('sig_app', glRateTest(B.app, B.booked, A.app, A.booked)), ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
       ...glSigCols('sig_tech', glRateTest(B.tech, B.booked, A.tech, A.booked)) }];
   },
@@ -3402,22 +3405,26 @@ const glCallsRelease = () => {
     const th = el('thead'); th.append(tr0); t.append(th);
     const tb = el('tbody'); for (const r of rows) tb.append(r); t.append(tb); sc.append(t); return sc;
   };
-  const row = (k, b4, af, fmt, key, good) => {
-    const tr = el('tr', key ? 'gl-cmp-key' : null), c = ch(b4, af);
-    tr.append(el('td', null, k), el('td', 'st-num', fmt(b4)), el('td', 'st-num', fmt(af)));
-    const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); tr.append(td); return tr;
+  const chg = (c, good) => { const td = el('td', 'st-num', glSigned(c)); if (good && c != null && Math.abs(c) >= 0.005) td.classList.add((good === 'down' ? c < 0 : c > 0) ? 'st-up' : 'st-down'); return td; };
+  // k = label, v(p) = value for a prefix (b_, a_, nb_, na_); the last two columns are customers not in J6, before → after.
+  const row = (k, v, fmt, key, good) => {
+    const tr = el('tr', key ? 'gl-cmp-key' : null);
+    tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good),
+      el('td', 'st-num gl-cmp-sep', `${fmt(v('nb_'))} → ${fmt(v('na_'))}`), chg(ch(v('nb_'), v('na_')), good));
+    return tr;
   };
-  wrap.append(table([`Totals, ${d.days} days`, `Before · ${before}`, `After · ${after}`, 'Change'], [
-    row('Bookings', d.b_booked, d.a_booked, n0),
-    row('Chat call icon taps', d.b_taps, d.a_taps, n0),
-    row('Calls to Wiom from the chat icon, app log', d.b_app, d.a_app, n0),
-    row('per 100 bookings', per(d.b_app, d.b_booked), per(d.a_app, d.a_booked), f1, true, 'down'),
-    row('Calls to Wiom, Ameyo', d.b_ameyo, d.a_ameyo, n0),
-    row('per 100 bookings', per(d.b_ameyo, d.b_booked), aA, f1, true, 'down'),
-    row('Calls to Wiom, IVR log', d.b_ivr, d.a_ivr, n0),
-    row('per 100 bookings', per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked), f1, true, 'down'),
-    row('Calls to technician', d.b_tech, d.a_tech, n0),
-    row('per 100 bookings', per(d.b_tech, d.b_booked), per(d.a_tech, d.a_booked), f1, true),
+  const tot = (k) => (p) => d[p + k], p100 = (k) => (p) => per(d[p + k], d[p + 'booked']);
+  wrap.append(table([`Totals, ${d.days} days`, `Before · ${before}`, `After · ${after}`, 'Change', 'Without J6 · before → after', 'Change'], [
+    row('Bookings', tot('booked'), n0),
+    row('Chat call icon taps', tot('taps'), n0),
+    row('Calls to Wiom from the chat icon, app log', tot('app'), n0),
+    row('per 100 bookings', p100('app'), f1, true, 'down'),
+    row('Calls to Wiom, Ameyo', tot('ameyo'), n0),
+    row('per 100 bookings', p100('ameyo'), f1, true, 'down'),
+    row('Calls to Wiom, IVR log', tot('ivr'), n0),
+    row('per 100 bookings', p100('ivr'), f1, true, 'down'),
+    row('Calls to technician', tot('tech'), n0),
+    row('per 100 bookings', p100('tech'), f1, true),
   ]));
   // Where the taps went, and what people did in the pop-up (after side only).
   const share = (k, v, of) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', 'st-num', n0(v)), el('td', 'st-num', glPct(of ? v / of : null, 0))); return tr; };
@@ -3430,7 +3437,7 @@ const glCallsRelease = () => {
   wrap.append(glSigBox([[`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
     [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
     [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
-  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. 4 Dec (switch day) and today are left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. Without J6 = customers whose first payment summary before their latest booking was not the J6 flow (J5, older flows, or no app tag), compared before → after on the same days. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
