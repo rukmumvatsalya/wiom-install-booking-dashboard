@@ -3359,12 +3359,15 @@ dash.calc('gl_calls_release', {
     const n = post.length, from = glAddDays(rel, -Math.max(n, 1));
     const pre = rows.filter((r) => r.DAY >= from && r.DAY < rel);
     const s = (a, k) => d3.sum(a, (r) => r[k]);
-    const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
+    // app = calls to Wiom started from the chat call icon (CleverTap): before the switch every tap dialled Wiom; after it,
+    // taps on old builds + new-build taps that dialled Wiom directly + the Wiom button inside the pop-up.
+    const app = (r) => (r.DAY < rel ? r.SUPPORT_CALL : (r.TAPS_OLD_APP || 0) + r.NEW_ICON_DIALER + r.ROW_WIOM);
+    const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), old_app: s(a, 'TAPS_OLD_APP'), app: d3.sum(a, app), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
       row_wiom: s(a, 'ROW_WIOM'), row_eng: s(a, 'ROW_ENGINEER'), ameyo: s(a, 'AMEYO_CALLS'), ivr: s(a, 'IVR_CALLS'), tech: s(a, 'TECH_CALLS') });
     const B = side(pre), A = side(post);
     const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? post[n - 1].DAY : null };
     for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; }
-    return [{ ...o, ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
+    return [{ ...o, ...glSigCols('sig_app', glRateTest(B.app, B.booked, A.app, A.booked)), ...glSigCols('sig_ameyo', glRateTest(B.ameyo, B.booked, A.ameyo, A.booked)), ...glSigCols('sig_ivr', glRateTest(B.ivr, B.booked, A.ivr, A.booked)),
       ...glSigCols('sig_tech', glRateTest(B.tech, B.booked, A.tech, A.booked)) }];
   },
 });
@@ -3407,6 +3410,8 @@ const glCallsRelease = () => {
   wrap.append(table([`Totals, ${d.days} days`, `Before · ${before}`, `After · ${after}`, 'Change'], [
     row('Bookings', d.b_booked, d.a_booked, n0),
     row('Chat call icon taps', d.b_taps, d.a_taps, n0),
+    row('Calls to Wiom from the chat icon, app log', d.b_app, d.a_app, n0),
+    row('per 100 bookings', per(d.b_app, d.b_booked), per(d.a_app, d.a_booked), f1, true, 'down'),
     row('Calls to Wiom, Ameyo', d.b_ameyo, d.a_ameyo, n0),
     row('per 100 bookings', per(d.b_ameyo, d.b_booked), aA, f1, true, 'down'),
     row('Calls to Wiom, IVR log', d.b_ivr, d.a_ivr, n0),
@@ -3416,15 +3421,16 @@ const glCallsRelease = () => {
   ]));
   // Where the taps went, and what people did in the pop-up (after side only).
   const share = (k, v, of) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', 'st-num', n0(v)), el('td', 'st-num', glPct(of ? v / of : null, 0))); return tr; };
-  const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer);
+  const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer - d.a_old_app);
   wrap.append(table([`Where the ${n0(d.a_taps)} icon taps went (after)`, 'Taps', '% of taps'], [
-    share('Opened the pop-up', d.a_sheet, d.a_taps), share('Dialled Wiom directly', d.a_dialer, d.a_taps), share('Not recorded', other, d.a_taps)]));
+    share('Opened the pop-up', d.a_sheet, d.a_taps), share('New app, dialled Wiom directly', d.a_dialer, d.a_taps), share('Old app, dialled Wiom directly', d.a_old_app, d.a_taps), share('Not recorded', other, d.a_taps)]));
   const closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
   wrap.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
     share('Closed without calling', closed, d.a_sheet), share('Tapped Wiom', d.a_row_wiom, d.a_sheet), share('Tapped the technician', d.a_row_eng, d.a_sheet)]));
-  wrap.append(glSigBox([[`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
+  wrap.append(glSigBox([[`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
+    [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
     [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
-  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. Before the switch every icon tap dialled Wiom. 4 Dec (switch day) and today are left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
