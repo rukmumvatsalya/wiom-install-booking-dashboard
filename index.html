@@ -3334,21 +3334,25 @@ dash.draw('bi_tbl', (tbody) => {
 const GL_CALLS_REL = '2026-12-02';
 dash.calc('gl_calls_release', {
   title: 'Goal 2 feature release: calls per day before vs since',
-  description: 'Calls to Wiom and to the engineer per full day (engineer assigned to install), the 14 full days before GROW-288 went live on 2 Dec 2026 against the full days since; today is left out.',
-  inputs: ['goal_calls'],
-  fn: (calls) => {
+  description: 'Calls to Wiom and calls to the engineer per full day, only from customers whose setup was in progress (booking confirmed, engineer assigned, not yet installed or cancelled), the 14 full days before GROW-288 went live on 2 Dec 2026 against the full days since; today is left out.',
+  inputs: ['goal_calls_build'],
+  fn: (build) => {
+    // Only customers whose setup is in progress (booking confirmed, engineer assigned, not yet installed or cancelled):
+    // their calls to Wiom and to the engineer inside that window, summed over app builds per day.
+    const calls = d3.rollups(build, (v) => ({ WIOM: d3.sum(v, (r) => r.CALLS), CSP: d3.sum(v, (r) => r.CSP_CALLS) }), (r) => r.DAY)
+      .map(([DAY, o]) => ({ DAY, ...o })).sort((x, y) => (x.DAY < y.DAY ? -1 : 1));
     // the last day in the snapshot is always partial (taken ~4 am IST), so it is left out too
     const lastData = calls.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CALLS_REL, from = glAddDays(rel, -14);
     const pre = calls.filter((r) => r.DAY >= from && r.DAY < rel && r.DAY < today), post = calls.filter((r) => r.DAY > rel && r.DAY < today);
     const s = (a, k) => d3.sum(a, (r) => r[k]);
     const per = (a, k) => (a.length ? s(a, k) / a.length : null);
-    const share = (a) => { const w = s(a, 'WIOM_CALLS'), c = s(a, 'CSP_CALLS'); return w + c ? c / (w + c) : null; };
-    const bw = per(pre, 'WIOM_CALLS'), aw = per(post, 'WIOM_CALLS');
-    const tw = glTTest(pre.map((r) => r.WIOM_CALLS), post.map((r) => r.WIOM_CALLS));
-    const ts = glZProp(s(pre, 'CSP_CALLS'), s(pre, 'CSP_CALLS') + s(pre, 'WIOM_CALLS'), s(post, 'CSP_CALLS'), s(post, 'CSP_CALLS') + s(post, 'WIOM_CALLS'));
-    return [{ ...glSigCols('sig_calls', tw), ...glSigCols('sig_share', ts), release: rel, before_from: from, before_days: pre.length, days: post.length, first_full: glAddDays(rel, 1), last_day: post.length ? post[post.length - 1].DAY : null,
+    const share = (a) => { const w = s(a, 'WIOM'), c = s(a, 'CSP'); return w + c ? c / (w + c) : null; };
+    const bw = per(pre, 'WIOM'), aw = per(post, 'WIOM'), bc = per(pre, 'CSP'), ac = per(post, 'CSP');
+    const tw = glTTest(pre.map((r) => r.WIOM), post.map((r) => r.WIOM));
+    const tc = glTTest(pre.map((r) => r.CSP), post.map((r) => r.CSP));
+    return [{ ...glSigCols('sig_calls', tw), ...glSigCols('sig_csp', tc), release: rel, before_from: from, before_days: pre.length, days: post.length, first_full: glAddDays(rel, 1), last_day: post.length ? post[post.length - 1].DAY : null,
       before_wiom: bw, after_wiom: aw, change: bw && aw != null ? aw / bw - 1 : null,
-      before_csp: per(pre, 'CSP_CALLS'), after_csp: per(post, 'CSP_CALLS'), before_share: share(pre), after_share: share(post) }];
+      before_csp: bc, after_csp: ac, csp_change: bc && ac != null ? ac / bc - 1 : null, before_share: share(pre), after_share: share(post) }];
   },
 });
 // GROW-288 by app build: customers on the new build (2026_12_01+) against the old build, on the same full days since release.
@@ -3379,7 +3383,7 @@ const glCallsBuild = () => {
   const d = glData('gl_calls_build')[0];
   if (!d || !d.days) { box.append(el('p', 'gl-rel-note', !d && dash.data('gl_calls_build').status === 'error' ? 'Couldn’t load.' : !d ? 'Loading…' : 'Shows from the morning after the first full day.')); return box; }
   const tiles = el('div', 'gl-rel-tiles');
-  const tile = (k, v, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, 'of waiting customers called Wiom')); tiles.append(t); };
+  const tile = (k, v, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, 'of customers with setup in progress called Wiom')); tiles.append(t); };
   const lower = d.new_called != null && d.old_called != null && d.new_called < d.old_called;
   tile('Old app', glPct(d.old_called));
   tiles.append(el('span', 'gl-rel-arrow', 'vs'));
@@ -3388,8 +3392,8 @@ const glCallsBuild = () => {
   box.append(tiles);
   const r = el('div', 'gl-sig-row');
   r.append(el('span', `st-pill ${t && t.sig ? 'ok' : 'wait'}`, t && t.sig ? 'Significant' : 'Not significant yet'),
-    el('span', null, t && t.sig ? (lower ? 'New app customers call Wiom less.' : 'New app customers call Wiom more.') : `No clear difference yet. Only ${glN(d.new_waiting_last)} waiting customers (${glPct(d.new_share, 0)}) have the new app.`));
-  box.append(r);
+    el('span', null, t && t.sig ? (lower ? 'New app customers call Wiom less.' : 'New app customers call Wiom more.') : `No clear difference yet. ${glPct(d.new_share, 0)} of customers with setup in progress have the new app.`));
+  box.append(r, el('p', 'gl-rel-note', `Setup in progress = booking done, engineer assigned, not yet installed or cancelled. ${d.days} full days since release.`));
   return box;
 };
 // "Feature released" block inside the Goal 2 card.
@@ -3412,19 +3416,19 @@ const glCallsRelease = () => {
     const better = d.change != null && d.change < 0;
     const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
     hero.append(el('b', 'st-num', d.change == null ? '—' : `${glSigned(d.change)} calls a day`),
-      el('span', null, `Calls to Wiom per day since release (${fs(p(d.first_full))}–${fs(p(d.last_day))}), against the ${d.before_days} days before (${fs(p(d.before_from))}–${fs(p(glAddDays(d.release, -1)))}).`));
+      el('span', null, `Calls to Wiom per day while setup is in progress (booking done, engineer assigned, not yet installed or cancelled), ${fs(p(d.first_full))}–${fs(p(d.last_day))} against the ${d.before_days} days before (${fs(p(d.before_from))}–${fs(p(glAddDays(d.release, -1)))}).`));
     wrap.append(hero);
   }
   const tiles = el('div', 'gl-rel-tiles');
   const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); tiles.append(t); };
-  tile(`Before · ${d.before_days} days`, `${n0(d.before_wiom)}/day`, `calls to Wiom · ${glPct(d.before_share, 0)} went to the engineer`);
+  tile(`Before · ${d.before_days} days`, `${n0(d.before_wiom)}/day`, `calls to Wiom · ${n0(d.before_csp)}/day to the engineer`);
   tiles.append(el('span', 'gl-rel-arrow', '→'));
-  if (d.days) tile('Since release', `${n0(d.after_wiom)}/day`, `calls to Wiom · ${glPct(d.after_share, 0)} went to the engineer`, d.change != null && d.change < 0 ? 'new' : '');
+  if (d.days) tile('Since release', `${n0(d.after_wiom)}/day`, `calls to Wiom · ${n0(d.after_csp)}/day to the engineer (${glSigned(d.csp_change)})`, d.change != null && d.change < 0 ? 'new' : '');
   else tile('Since release', '—', `first full day is ${fs(p(d.first_full))}; numbers show the morning after`);
   wrap.append(tiles);
   if (d.days) wrap.append(glCallsBuild());
-  if (d.days) wrap.append(glSigBox([[`${glSigned(d.change)} calls a day`, glSigGet(d, 'sig_calls'), 'the change in calls per day'], [`Share to the engineer ${glPct(d.before_share, 0)} → ${glPct(d.after_share, 0)}`, glSigGet(d, 'sig_share'), 'the change in share of calls to the engineer']]));
-  wrap.append(el('p', 'gl-rel-note', `Goal: ${glN(Math.round(GL_BASE.target_calls / 30))} calls a day (${glN(GL_BASE.target_calls)} a month). The release day itself is left out, and so is today. Read the first week with care: the change only counts customers whose app has the new build.`));
+  if (d.days) wrap.append(glSigBox([[`${glSigned(d.change)} calls a day`, glSigGet(d, 'sig_calls'), 'the change in calls per day'], [`${glSigned(d.csp_change)} calls to the engineer a day`, glSigGet(d, 'sig_csp'), 'the change in calls to the engineer per day']]));
+  wrap.append(el('p', 'gl-rel-note', `Counts only customers whose setup is in progress: booking done, engineer assigned, not yet installed or cancelled. The release day and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
@@ -3448,7 +3452,7 @@ dash.draw('ft_calls', (box) => {
     row('Change since release', d.change == null ? '—' : glSigned(d.change));
     row('Share to the engineer, before → since', `${glPct(d.before_share, 0)} → ${d.days ? glPct(d.after_share, 0) : '—'}`);
     row('Change statistically significant?', d.days ? glSigText(glSigGet(d, 'sig_calls')) : 'Too early');
-    row('Goal', `${glN(Math.round(GL_BASE.target_calls / 30))}/day`);
+    row('Calls to the engineer, before → since', `${n0(d.before_csp)} → ${d.days ? n0(d.after_csp) : '—'}`);
   }
   const a = el('a', 'st-nav-a', 'See it on Goal 2 in Goals →'); a.href = '#';
   a.addEventListener('click', (e) => { e.preventDefault(); dash.setParams({ tab: 'goals' }); });
