@@ -293,7 +293,6 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-rel.gl-rel-full { border: 0; background: none; padding: 0; gap: 14px; }
 .gl-rel-full .gl-cmp2-wrap { margin: 4px 0 0; padding: 0; }
 .gl-rel-full .gl-cmp2 { font-size: 14px; }
-.gl-rel-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; }
 .gl .st-meta dd { overflow-wrap: anywhere; }
 .gl .st-big-lbl { flex: 1 1 160px; }
 .gl-sec .st-sec-head h2 { font-size: 16px; line-height: 22px; margin: 0; }
@@ -364,6 +363,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-cmp2 thead tr:only-child th.gl-cmp2-metric { text-align: left; }
 .gl-cmp2 tr.gl-cmp-split td { color: var(--w-ink2); font-size: 12px; padding-top: 5px; padding-bottom: 5px; }
 .gl-cmp2 tr.gl-cmp-split td:first-child { padding-left: 14px; }
+.gl-cmp2 tr.gl-cmp-split.lvl2 td:first-child { padding-left: 34px; }
 .gl-cmp2 tr.gl-cmp2-sec td { padding-top: 18px; padding-bottom: 6px; font-weight: 700; color: var(--w-ink); text-align: left; padding-left: 0; border-bottom: 2px solid var(--w-ink3); }
 .gl-cmp2 tr.gl-cmp2-sec td small { display: inline; margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--w-ink3); }
 .gl-cmp-wrap { overflow-x: auto; }
@@ -3405,6 +3405,14 @@ const glCallsRelease = (full) => {
     return tr;
   };
   const split = (k, v) => { const tr = row(k, v, n0, false, 'down'); tr.className = 'gl-cmp-split'; return tr; };
+  // Tap breakdown rows: count with its share of the parent (before / after), indented by level; null shows —.
+  const shr = (v, of) => (v == null ? '—' : of ? `${n0(v)} · ${glPct(v / of, 0)}` : n0(v));
+  const tapRow = (k, b, a, ofB, ofA, lvl) => {
+    const tr = el('tr', `gl-cmp-split${lvl === 2 ? ' lvl2' : ''}`), c = b ? ch(b, a) : null;
+    tr.append(el('td', null, k), el('td', 'st-num', shr(b, ofB)), el('td', 'st-num', shr(a, ofA)), el('td', 'st-num', c == null ? '—' : glSigned(c)));
+    return tr;
+  };
+  const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer - d.a_old_app), closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
   const section = (k, sub) => { const tr = el('tr', 'gl-cmp2-sec'), td = el('td', null, k); td.colSpan = 4; if (sub) td.append(el('small', null, sub)); tr.append(td); return tr; };
   const tot = (k) => (p) => d[p + k], p100 = (k) => (p) => per(d[p + k], d[p + 'booked']);
   const cmpTable = (rows) => {
@@ -3416,7 +3424,15 @@ const glCallsRelease = (full) => {
   };
   wrap.append(cmpTable([
     row('Bookings', tot('booked'), n0),
-    row('Chat call icon taps', tot('taps'), n0),
+    row('Chat call icon taps', tot('taps'), n0, false, 'head'),
+    tapRow('↳ dialled Wiom straight away', d.b_taps, d.a_dialer + d.a_old_app, d.b_taps, d.a_taps),
+    tapRow('old app, no pop-up', null, d.a_old_app, null, d.a_taps, 2),
+    tapRow('new app, pop-up not shown', null, d.a_dialer, null, d.a_taps, 2),
+    tapRow('↳ opened the pop-up', null, d.a_sheet, null, d.a_taps),
+    tapRow('closed it without calling', null, closed, null, d.a_sheet, 2),
+    tapRow('tapped Wiom', null, d.a_row_wiom, null, d.a_sheet, 2),
+    tapRow('tapped the engineer', null, d.a_row_eng, null, d.a_sheet, 2),
+    tapRow('↳ not recorded', null, other, null, d.a_taps),
     section('Calls started from the chat', 'App log (CleverTap): taps that opened the phone’s dialler'),
     row('To Wiom', tot('app'), n0, false, 'head'),
     row('per 100 bookings', p100('app'), f1, true, 'down'),
@@ -3436,21 +3452,12 @@ const glCallsRelease = (full) => {
     row('To the engineer, masked-call log', tot('tech'), n0, false, 'head'),
     row('per 100 bookings', p100('tech'), f1, true),
   ]));
-  // Where the taps went, and what people did in the pop-up (after side only).
-  const share = (k, v, of) => { const tr = el('tr'); tr.append(el('td', null, k), el('td', 'st-num', n0(v)), el('td', 'st-num', glPct(of ? v / of : null, 0))); return tr; };
-  const other = Math.max(0, d.a_taps - d.a_sheet - d.a_dialer - d.a_old_app);
-  const pair = el('div', 'gl-rel-pair'); wrap.append(pair);
-  pair.append(table([`Where the ${n0(d.a_taps)} icon taps went (after)`, 'Taps', '% of taps'], [
-    share('Opened the pop-up', d.a_sheet, d.a_taps), share('New app, dialled Wiom directly', d.a_dialer, d.a_taps), share('Old app, dialled Wiom directly', d.a_old_app, d.a_taps), share('Not recorded', other, d.a_taps)]));
-  const closed = Math.max(0, d.a_sheet - d.a_row_wiom - d.a_row_eng);
-  pair.append(table([`After the pop-up opened (${n0(d.a_sheet)})`, 'Opens', '% of opens'], [
-    share('Closed without calling', closed, d.a_sheet), share('Tapped Wiom', d.a_row_wiom, d.a_sheet), share('Tapped the technician', d.a_row_eng, d.a_sheet)]));
   wrap.append(glSigBox([[`Calls started from the chat (Wiom + engineer) per booking: ${glSigned(ch(per(d.b_chat_all, d.b_booked), per(d.a_chat_all, d.a_booked)))}`, glSigGet(d, 'sig_chat'), 'the change in calls started from the chat per booking'],
     [`Calls to the engineer from the chat per booking: ${glSigned(ch(per(d.b_eng, d.b_booked), per(d.a_eng, d.a_booked)))}`, glSigGet(d, 'sig_eng'), 'the change in calls to the engineer started from the chat per booking'],
     [`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
     [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
     [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
-  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. “Right after a tap in the chat” = the same customer tapped through to Wiom in the chat in the 5 minutes before the call (most come within 15 seconds); “any other way” = the number dialled from an SMS, a saved contact or elsewhere. Engineer from the chat = the call button on the engineer’s contact card in chat, plus the engineer button in the pop-up; the masked-call log counts calls that actually went through to the engineer. 4 Dec (switch day) and today are left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. “Right after a tap in the chat” = the same customer tapped through to Wiom in the chat in the 5 minutes before the call (most come within 15 seconds); “any other way” = the number dialled from an SMS, a saved contact or elsewhere. Icon tap breakdown: before the pop-up every tap dialled Wiom; % is the share of all taps, and under “opened the pop-up” the share of pop-up opens. Engineer from the chat = the call button on the engineer’s contact card in chat, plus the engineer button in the pop-up; the masked-call log counts calls that actually went through to the engineer. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
