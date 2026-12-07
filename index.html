@@ -383,6 +383,8 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-cmp2 tbody tr:last-child td { border-bottom: 0; }
 .gl-cmp2 thead tr:only-child th { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--w-ink2); text-align: right; border-bottom: 1px solid var(--w-border2); padding-bottom: 8px; }
 .gl-cmp2 thead tr:only-child th.gl-cmp2-metric { text-align: left; }
+.gl-cmp2 tr.gl-cmp-split td { color: var(--w-ink2); font-size: 12px; padding-top: 5px; padding-bottom: 5px; }
+.gl-cmp2 tr.gl-cmp-split td:first-child { padding-left: 14px; }
 .gl-cmp2 tr.gl-cmp2-sec td { padding-top: 18px; padding-bottom: 6px; font-weight: 700; color: var(--w-ink); text-align: left; padding-left: 0; border-bottom: 2px solid var(--w-ink3); }
 .gl-cmp2 tr.gl-cmp2-sec td small { display: inline; margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--w-ink3); }
 .gl-cmp-wrap { overflow-x: auto; }
@@ -3393,6 +3395,7 @@ dash.calc('gl_calls_release', {
     // eng = calls to the engineer started in chat (CleverTap): the engineer's contact card in chat (call_rohit_icon_clicked)
     // + the engineer button in the pop-up once the dialler opens (chat_call_choice_call_placed). Separate events, no overlap.
     const side = (a) => ({ booked: s(a, 'BOOKED'), taps: s(a, 'SUPPORT_CALL'), old_app: s(a, 'TAPS_OLD_APP'), app: d3.sum(a, app),
+      ameyo_fc: s(a, 'AMEYO_FROM_CHAT'), ivr_fc: s(a, 'IVR_FROM_CHAT'), ameyo_oth: s(a, 'AMEYO_CALLS') - s(a, 'AMEYO_FROM_CHAT'), ivr_oth: s(a, 'IVR_CALLS') - s(a, 'IVR_FROM_CHAT'),
       eng: s(a, 'ROHIT_ICON') + s(a, 'CALL_PLACED'), eng_card: s(a, 'ROHIT_ICON'), chat_all: d3.sum(a, app) + s(a, 'ROHIT_ICON') + s(a, 'CALL_PLACED'), sheet: s(a, 'NEW_ICON_SHEET'), dialer: s(a, 'NEW_ICON_DIALER'),
       row_wiom: s(a, 'ROW_WIOM'), row_eng: s(a, 'ROW_ENGINEER'), ameyo: s(a, 'AMEYO_CALLS'), ivr: s(a, 'IVR_CALLS'), tech: s(a, 'TECH_CALLS') });
     const B = side(pre), A = side(post);
@@ -3448,6 +3451,7 @@ const glCallsRelease = (full) => {
     tr.append(el('td', null, k), el('td', 'st-num', fmt(v('b_'))), el('td', 'st-num', fmt(v('a_'))), chg(ch(v('b_'), v('a_')), good === 'head' ? null : good));
     return tr;
   };
+  const split = (k, v) => { const tr = row(k, v, n0, false, 'down'); tr.className = 'gl-cmp-split'; return tr; };
   const section = (k, sub) => { const tr = el('tr', 'gl-cmp2-sec'), td = el('td', null, k); td.colSpan = 4; if (sub) td.append(el('small', null, sub)); tr.append(td); return tr; };
   const tot = (k) => (p) => d[p + k], p100 = (k) => (p) => per(d[p + k], d[p + 'booked']);
   const cmpTable = (rows) => {
@@ -3470,8 +3474,12 @@ const glCallsRelease = (full) => {
     section('Calls that reached Wiom or the engineer', 'Call logs: real calls, from the chat or any other route'),
     row('To Wiom, Ameyo', tot('ameyo'), n0, false, 'head'),
     row('per 100 bookings', p100('ameyo'), f1, true, 'down'),
+    split('↳ right after a tap in the chat', tot('ameyo_fc')),
+    split('↳ any other way', tot('ameyo_oth')),
     row('To Wiom, IVR log', tot('ivr'), n0, false, 'head'),
     row('per 100 bookings', p100('ivr'), f1, true, 'down'),
+    split('↳ right after a tap in the chat', tot('ivr_fc')),
+    split('↳ any other way', tot('ivr_oth')),
     row('To the engineer, masked-call log', tot('tech'), n0, false, 'head'),
     row('per 100 bookings', p100('tech'), f1, true),
   ]));
@@ -3489,7 +3497,7 @@ const glCallsRelease = (full) => {
     [`Calls to Wiom per booking, app log: ${glSigned(ch(per(d.b_app, d.b_booked), per(d.a_app, d.a_booked)))}`, glSigGet(d, 'sig_app'), 'the change in calls to Wiom started from the chat icon per booking'],
     [`Calls to Wiom per booking, Ameyo: ${glSigned(ch(bA, aA))}`, glSigGet(d, 'sig_ameyo'), 'the change in calls to Wiom per booking (Ameyo)'],
     [`Calls to Wiom per booking, IVR log: ${glSigned(ch(per(d.b_ivr, d.b_booked), per(d.a_ivr, d.a_booked)))}`, glSigGet(d, 'sig_ivr'), 'the change in calls to Wiom per booking (IVR log)']]));
-  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. Engineer from the chat = the call button on the engineer’s contact card in chat, plus the engineer button in the pop-up; the masked-call log counts calls that actually went through to the engineer. 4 Dec (switch day) and today are left out.`));
+  wrap.append(el('p', 'gl-rel-note', `Only customers whose setup is in progress: booking confirmed, engineer assigned, not yet installed or cancelled. Per 100 bookings = calls for every 100 bookings confirmed on the same days. App log = CleverTap: taps that opened the dialler to Wiom (before the switch every icon tap; after it, old-app taps, “dialled Wiom directly” and the Wiom button in the pop-up), so it counts dialler opens, not connected calls. Ameyo and IVR log are real calls reaching Wiom from any route. “Right after a tap in the chat” = the same customer tapped through to Wiom in the chat in the 5 minutes before the call (most come within 15 seconds); “any other way” = the number dialled from an SMS, a saved contact or elsewhere. Engineer from the chat = the call button on the engineer’s contact card in chat, plus the engineer button in the pop-up; the masked-call log counts calls that actually went through to the engineer. 4 Dec (switch day) and today are left out.`));
   return wrap;
 };
 // Features shipped card for GROW-288. Its measure is calls to Wiom per day (Goal 2), not a 90% screen-to-screen rate.
