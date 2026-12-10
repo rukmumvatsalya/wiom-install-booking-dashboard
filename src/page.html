@@ -592,7 +592,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
       <li>Start: the customer’s first <code>App Installed</code> event on or after the “Installed from” date. Each customer belongs to the day they installed (IST).</li>
       <li>A screen counts if the customer reached it within the chosen number of days after installing, at any point, even after going back and forth.</li>
       <li>“Booking fee paid” and “Booking confirmed” are the backend records (<code>booking_fee_captured</code>, <code>booking_confirmed</code>); the rest are app screen events.</li>
-      <li>New customers leaves out anyone who, in the same window, tapped “login karein”, saw the existing-connection screen, or paid a renewal. About one install in five is an existing customer.</li>
+      <li>New customers leaves out anyone who, in the same window and before paying a booking fee, tapped “login karein”, saw the existing-connection screen, or paid a renewal. A new customer who gets net and then recharges inside a long window stays new. About one install in five is an existing customer.</li>
       <li>Today’s flow (J5) asks for the date before the address. When J6 goes live its customers see the address first; the order here stays J5’s.</li>
       <li>The warehouse runs about a day behind the app, and install days younger than the window are still counting.</li>
       <li>“Earlier installs” on the fee-paid and booked cards: customers who paid the booking fee between “Installed from” and yesterday but installed the app before that date (or no install was seen). They are counted by payment day from the backend booking records, kept apart from the install funnel, and include existing customers.</li>
