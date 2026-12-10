@@ -453,9 +453,9 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
       <label class="ifn-field" for="since">Installed from
         <input type="date" id="since" min="2026-09-01" max="2027-12-31">
       </label>
-      <div class="ifn-field"><span>Quick range</span>
-        <div class="ifn-seg" role="group" aria-label="Quick range">
-          <button type="button" data-back="7" data-draw="backbtn" data-label="Last 7 days" aria-label="Installed in the last 7 days"></button>
+      <div class="ifn-field"><span>Installed in the last</span>
+        <div class="ifn-seg" role="group" aria-label="Installed in the last">
+          <button type="button" data-back="7" data-draw="backbtn" data-label="7 days" aria-label="Installed in the last 7 days"></button>
           <button type="button" data-back="14" data-draw="backbtn" data-label="14 days" aria-label="Installed in the last 14 days"></button>
           <button type="button" data-back="30" data-draw="backbtn" data-label="30 days" aria-label="Installed in the last 30 days"></button>
           <button type="button" data-back="60" data-draw="backbtn" data-label="60 days" aria-label="Installed in the last 60 days"></button>
@@ -1497,7 +1497,9 @@ document.addEventListener('keydown', (e) => {
 // Quick range: sets "Installed from" to N days before today (IST).
 const daysAgo = (n) => { const t = new Date(Date.now() + 5.5 * 3600000 - n * 86400000); return t.toISOString().slice(0, 10); };
 window.IFN.daysAgo = daysAgo;
-document.querySelectorAll('.ifn-seg button[data-back]').forEach((b) => b.addEventListener('click', () => dash.setParams({ since: daysAgo(Number(b.dataset.back)) })));
+// A quick-range button lights up only after it is tapped, never from the default date alone.
+window.IFN.quick = null;
+document.querySelectorAll('.ifn-seg button[data-back]').forEach((b) => b.addEventListener('click', () => { window.IFN.quick = b.dataset.back; dash.setParams({ since: daysAgo(Number(b.dataset.back)) }); }));
 document.querySelectorAll('.ifn-seg button[data-gm]').forEach((b) => b.addEventListener('click', () => dash.setParams({ gm: b.dataset.gm })));
 </script>
 
@@ -1523,7 +1525,7 @@ const signed = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '-' : ''}${M
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 dash.draw('dirbtn', (b) => { b.textContent = b.dataset.label; b.setAttribute('aria-pressed', String((isUp() ? 'up' : 'down') === b.dataset.dir)); });
 dash.draw('gmbtn', (b) => { b.textContent = b.dataset.label; b.setAttribute('aria-pressed', String(gridMode() === b.dataset.gm)); });
-dash.draw('backbtn', (b) => { b.textContent = b.dataset.label; b.setAttribute('aria-pressed', String(dash.params().since === window.IFN.daysAgo(Number(b.dataset.back)))); });
+dash.draw('backbtn', (b) => { b.textContent = b.dataset.label; b.setAttribute('aria-pressed', String(window.IFN.quick === b.dataset.back && dash.params().since === window.IFN.daysAgo(Number(b.dataset.back)))); });
 dash.draw('segbtn', (b) => { b.textContent = b.dataset.label; b.setAttribute('aria-pressed', String((dash.params().seg === 'all' ? 'all' : 'new') === b.dataset.seg)); });
 dash.draw('hl', (el) => { const r = hl(); el.textContent = r && r[el.dataset.k] != null ? fmtInt(r[el.dataset.k]) : '—'; });
 dash.draw('hlpct', (el) => { const r = hl(); el.textContent = r ? pct(r[el.dataset.k]) : '—'; });
