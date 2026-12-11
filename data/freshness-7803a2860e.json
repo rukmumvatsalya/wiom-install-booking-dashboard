@@ -1,1 +1,1 @@
-{"status":"completed","data":{"cols":[{"name":"FETCHED"},{"name":"APP_UP_TO"},{"name":"APP_LOADED"},{"name":"PAY_UP_TO"},{"name":"FW_UP_TO"}],"rows":[["2026-12-11 14:03","2026-12-10 23:59:59","2026-12-11 06:12","2026-12-11 13:50","2026-12-10 23:00"]],"rows_truncated":false}}
+{"status":"completed","data":{"cols":[{"name":"FETCHED"},{"name":"APP_UP_TO"},{"name":"APP_LOADED"},{"name":"PAY_UP_TO"},{"name":"FW_UP_TO"}],"rows":[["2026-12-11 17:13","2026-12-10 23:59:59","2026-12-11 06:12","2026-12-11 17:08","2026-12-10 23:00"]],"rows_truncated":false}}
