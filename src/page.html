@@ -3699,7 +3699,8 @@ dash.draw('gl_resched', (box) => {
   const m = el('dl', 'st-meta');
   const row = (k, v) => m.append(el('dt', null, k), el('dd', 'st-num', v));
   row('Asked in chat to change the date, November', `${glN(r.asked)} customers`);
-  row('  → Booking cancelled', `${glN(r.cancelled)} (${glPct(d.base_ended ? r.cancelled / d.base_ended : null, 0)} of all November cancellations)`);
+  row('  → Booking cancelled', glN(r.cancelled));
+  row('Share of all November cancellations', glPct(d.base_ended ? r.cancelled / d.base_ended : null, 0));
   row('  → Got the net anyway', glN(r.installed));
   row('  → Still waiting', glN(r.waiting));
   row('Wanted it sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`);
