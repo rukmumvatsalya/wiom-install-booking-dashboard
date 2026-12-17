@@ -3584,7 +3584,7 @@ dash.draw('gl_addr', (box) => {
       note: 'Customers who leave the address voice-recording page get a push notification to come back and finish the address.' },
     { name: 'Push notification: left at the date page', pill: 'live', pillText: 'Live',
       note: 'Customers who leave without confirming an install date get a push notification 10 minutes later to come back and pick one.' },
-  ]), box.querySelector('.gl-link'));
+  ]), box.querySelector(':scope > .gl-link'));
 });
 // Simple bars: share of payers with no address, before release vs since (J5, J6), with the goal marked. Lower is better.
 const glReleaseChart = (d) => {
