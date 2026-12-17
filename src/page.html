@@ -310,6 +310,11 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-goal .st-big-num { font-size: 40px; line-height: 44px; }
 .gl-link { font-size: 13px; font-weight: 600; color: var(--w-brand) !important; }
 .gl-link:hover { text-decoration: underline !important; }
+.gl-mini { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.gl-mini th, .gl-mini td { padding: 6px 0 6px 8px; text-align: right; border-bottom: 1px solid var(--w-border); }
+.gl-mini th:first-child, .gl-mini td:first-child { text-align: left; padding-left: 0; color: var(--w-ink2); white-space: pre-wrap; }
+.gl-mini th { font-size: 11px; font-weight: 700; color: var(--w-ink2); text-transform: uppercase; letter-spacing: .04em; }
+.gl-mini td.st-num { font-weight: 600; }
 .gl-feat { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .gl-feat li { display: grid; gap: 4px; }
 .gl-feat li + li { padding-top: 12px; border-top: 1px solid var(--w-border); }
@@ -3062,6 +3067,7 @@ const glLoader = (num) => ({
 dash.loader('goal_addr', glLoader());
 dash.loader('goal_calls', glLoader());
 dash.loader('goal_popup', glLoader());
+dash.loader('goal_cancel_day', glLoader());
 dash.loader('goal_call_when', glLoader());
 const GL_WHEN = ['before_slot', 'on_slot_day', 'grace', 'after_slot', 'cancelled', 'other'];
 dash.calc('gl_when', {
@@ -3655,6 +3661,60 @@ dash.calc('gl_cancel', {
     return [out];
   },
 });
+// Goal 3 feature (GROW-318): cancellations after the engineer was assigned, per 100 customers waiting, full days after the
+// release day against the same number of days just before it (release day left out), same rule as Goal 2's feature block.
+dash.calc('gl_cancel_release', {
+  title: 'Goal 3 feature: engineer card in chat, after vs the same number of days before',
+  description: 'Full days after 16 Dec 2026 against the same number of days just before 16 Dec (16 Dec left out), only customers whose setup is in progress: customers waiting, cancelled after the engineer was assigned, installed, and bookings confirmed; cancellations also per 100 customers waiting.',
+  inputs: ['goal_cancel_day'],
+  fn: (rows) => {
+    if (!rows.length) return [];
+    const lastData = rows.reduce((m, r) => (r.DAY > m ? r.DAY : m), ''), today = lastData && lastData < glToday() ? lastData : glToday(), rel = GL_CANCEL.release;
+    const post = rows.filter((r) => r.DAY > rel && r.DAY < today).sort((a, b) => (a.DAY < b.DAY ? -1 : 1));
+    const n = post.length, from = glAddDays(rel, -Math.max(n, 1));
+    const pre = rows.filter((r) => r.DAY >= from && r.DAY < rel);
+    const side = (a) => ({ waiting: d3.sum(a, (r) => r.WAITING), cancelled: d3.sum(a, (r) => r.CANCELLED), installed: d3.sum(a, (r) => r.INSTALLED), booked: d3.sum(a, (r) => r.BOOKED), all: d3.sum(a, (r) => r.CANCELLED_ALL) });
+    const B = side(pre), A = side(post);
+    const o = { release: rel, days: n, before_from: from, before_to: glAddDays(rel, -1), first_full: glAddDays(rel, 1), last_day: n ? post[n - 1].DAY : null };
+    for (const k of Object.keys(B)) { o[`b_${k}`] = B[k]; o[`a_${k}`] = A[k]; }
+    o.b_rate = B.waiting ? B.cancelled / B.waiting : null; o.a_rate = A.waiting ? A.cancelled / A.waiting : null;
+    o.change = o.b_rate && o.a_rate != null && n ? o.a_rate / o.b_rate - 1 : null;
+    return [{ ...o, ...glSigCols('sig', n ? glRateTest(B.cancelled, B.waiting, A.cancelled, A.waiting) : null), ...glSigCols('sig_inst', n ? glRateTest(B.installed, B.waiting, A.installed, A.waiting) : null) }];
+  },
+});
+const glCancelRelease = () => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const f = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d');
+  const wrap = el('div', 'gl-rel');
+  const head = el('div', 'gl-rel-head');
+  head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live · 16 Dec'));
+  const name = el('p', 'gl-rel-name');
+  const a = el('a', null, 'GROW-318 · Engineer’s contact card when a customer asks to change the date'); a.href = 'https://linear.app/wiom-reset/issue/GROW-318'; a.target = '_blank'; a.rel = 'noopener';
+  name.append(a);
+  wrap.append(head, name, el('p', 'gl-rel-note', 'When a customer asks in chat for another day, the reply carries their engineer’s contact card, so they fix the new day with the engineer instead of cancelling.'));
+  const d = glData('gl_cancel_release')[0];
+  if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_cancel_release').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
+  wrap.append(el('p', 'gl-rel-date', `Released ${f(p(d.release))} 2026${d.days ? ` · ${d.days} full day${d.days === 1 ? '' : 's'} since` : ''}`));
+  if (!d.days) { wrap.append(el('p', 'gl-rel-note', `No full day since release yet. The first full day, ${f(p(d.first_full))}, shows after the next morning’s refresh.`)); return wrap; }
+  const better = d.change != null && d.change < 0;
+  const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
+  hero.append(el('b', 'st-num', `${glSigned(d.change)} cancellations`),
+    el('span', null, `Cancelled after the engineer was assigned, per 100 customers waiting: ${(d.b_rate * 100).toFixed(1)} → ${(d.a_rate * 100).toFixed(1)}. ${f(p(d.first_full))}–${f(p(d.last_day))} against ${f(p(d.before_from))}–${f(p(d.before_to))} (${d.days} day${d.days === 1 ? '' : 's'} each; 16 Dec left out).`));
+  wrap.append(hero);
+  const t = el('table', 'gl-mini'); const tb = el('tbody');
+  const tr = (cells, th) => { const r = el('tr'); cells.forEach((c, i) => r.append(el(th ? 'th' : 'td', i ? 'st-num' : null, c))); tb.append(r); };
+  tr(['', 'Before', 'After'], true);
+  tr(['Customers waiting (setup in progress)', glN(d.b_waiting), glN(d.a_waiting)]);
+  tr(['Cancelled after engineer assigned', glN(d.b_cancelled), glN(d.a_cancelled)]);
+  tr(['  per 100 waiting', (d.b_rate * 100).toFixed(1), (d.a_rate * 100).toFixed(1)]);
+  tr(['Got the net', glN(d.b_installed), glN(d.a_installed)]);
+  tr(['All cancellations that day', glN(d.b_all), glN(d.a_all)]);
+  tr(['Bookings confirmed', glN(d.b_booked), glN(d.a_booked)]);
+  t.append(tb); wrap.append(t);
+  wrap.append(glSigBox([[`${glSigned(d.change)} cancellations per 100 waiting`, glSigGet(d, 'sig'), 'the change against the days before']]));
+  wrap.append(el('p', 'gl-rel-note', 'Same rule as Goal 2: full days after the release day against the same number of days just before it. Counted on the day the cancellation happened, so there is no wait for bookings to settle. Day-to-day swings are large (3 to 14 per 100 waiting in December), so give it at least a week.'));
+  return wrap;
+};
 const glFeatList = (title, items) => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const wrap = el('div', 'gl-rel');
@@ -3707,13 +3767,7 @@ dash.draw('gl_resched', (box) => {
   row('Goal for this part', `${glN(sub)} a month or fewer (−50%)`);
   part.append(m, el('p', 'gl-rel-note', 'Counted once a month by reading every customer chat (a keyword search finds only about 1 in 10 of these customers). November is the baseline; December is the first month to compare, read in early January.'));
   box.append(part);
-  const rel = d.since_days
-    ? `Released 16 Dec 2026. Settled bookings since (${d.since_days} days): ${glPct(d.since_rate)} cancelled, against ${glPct(d.before_rate)} in the ${d.since_days} days before.`
-    : `Released 16 Dec 2026. Too early to read: bookings count here once they are ${GL_CANCEL.settle} days old, so the first bookings since release show on ${f(p(glAddDays(GL_CANCEL.release, GL_CANCEL.settle)))}.`;
-  box.append(glFeatList('Features for this goal', [
-    { name: 'GROW-318 · Engineer’s contact card when a customer asks to change the date', href: 'https://linear.app/wiom-reset/issue/GROW-318', pill: 'live', pillText: 'Live · 16 Dec',
-      note: `When a customer asks in chat for another day, the reply carries their engineer’s contact card, so they fix the new day with the engineer instead of cancelling. ${rel}` },
-  ]));
+  box.append(glCancelRelease());
 });
 const glRows = (tbody, months, weeks, cells) => {
   tbody.replaceChildren();
