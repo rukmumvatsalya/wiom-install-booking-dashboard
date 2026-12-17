@@ -331,6 +331,10 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
 .gl-goal .st-big-num { font-size: 40px; line-height: 44px; }
 .gl-link { font-size: 13px; font-weight: 600; color: var(--w-brand) !important; }
 .gl-link:hover { text-decoration: underline !important; }
+.gl-feat { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.gl-feat li { display: grid; gap: 4px; }
+.gl-feat li + li { padding-top: 12px; border-top: 1px solid var(--w-border); }
+.gl-feat-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .gl-rel { display: grid; gap: 10px; margin-top: 4px; padding: 14px; border-radius: 12px; background: var(--w-bg); border: 1px solid var(--w-border); }
 .gl-rel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gl-rel-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--w-brand); }
@@ -1009,13 +1013,13 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our three goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and cancellations of customers who asked in chat to change their install date should halve from 879 a month. Under each goal: the feature for it (Goal 1: J6, 18 Nov · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, ticket assigned), the day it went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and fewer confirmed bookings should end cancelled (November: 58.8%); cancellations after a customer asks in chat to change the date are one part of that, and should halve from 879 a month. Under each goal: the features for it (Goal 1: J6 from 18 Nov, drop-off push notifications, wider date range with dev · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, 16 Dec), the day each went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
     <section class="st-card gl-goal" data-draw="gl_addr" data-source="gl_addr_month"></section>
     <section class="st-card gl-goal" data-draw="gl_calls" data-source="gl_calls_month"></section>
-    <section class="st-card gl-goal" data-draw="gl_resched"></section>
+    <section class="st-card gl-goal" data-draw="gl_resched" data-source="gl_cancel"></section>
   </div>
 
   <section class="st-card gl-wide" id="gl-calls-detail" data-draw="gl_calls_detail" data-source="gl_calls_release"></section>
@@ -3573,6 +3577,14 @@ dash.draw('gl_addr', (box) => {
   });
   box.querySelector('.st-meta').after(glSigBox([[`${glPct(r.submitted)} vs October’s ${glPct(r.oct_submitted)}`, glSigGet(r, 'sig'), 'the change against October']]));
   box.insertBefore(glRelease(), box.querySelector('.gl-link'));
+  box.insertBefore(glFeatList('More features for this goal', [
+    { name: 'Wider range of install dates', pill: 'upcoming', pillText: 'With dev',
+      note: 'More days to pick from on the date page, so customers who don’t find a day that suits them don’t leave before the address.' },
+    { name: 'Push notification: left at the voice-recording page', pill: 'live', pillText: 'Live',
+      note: 'Customers who leave the address voice-recording page get a push notification to come back and finish the address.' },
+    { name: 'Push notification: left at the date page', pill: 'live', pillText: 'Live',
+      note: 'Customers who leave without confirming an install date get a push notification 10 minutes later to come back and pick one.' },
+  ]), box.querySelector('.gl-link'));
 });
 // Simple bars: share of payers with no address, before release vs since (J5, J6), with the goal marked. Lower is better.
 const glReleaseChart = (d) => {
@@ -3661,33 +3673,94 @@ dash.draw('gl_calls', (box) => {
   box.append(glCallsRelease(false));
 });
 dash.draw('gl_calls_detail', (box) => { box.replaceChildren(glCallsRelease(true)); });
-// Goal 3: cancellations of customers who asked in chat for a different install date. Measured by reading every
-// customer-typed chat once a month (not a daily query), so the numbers here are fixed until the next read.
-const GL_RESCHED = { month: 'November 2026', asked: 1494, cancelled: 879, installed: 550, waiting: 65, sooner: 565, later: 192, unclear: 122, all_cancels: 8749 };
-dash.draw('gl_resched', (box) => {
-  const r = GL_RESCHED, goal = Math.round(r.cancelled * 0.5);
-  glCard(box, {
-    id: 'Goal 3', pill: 'upcoming', pillText: 'Ticket assigned',
-    title: 'Fewer cancellations after a customer asks to change the date',
-    what: 'Customers who asked in chat for a different install date, sooner or later, and whose booking was then cancelled.',
-    big: glN(r.cancelled), bigLbl: `cancelled in ${r.month} (baseline) · goal ${glN(goal)} a month or fewer`, done: 0,
-    capL: `November ${glN(r.cancelled)}`, capR: `Goal ${glN(goal)} (−50%)`,
-    meta: [['Asked in chat to change the date, November', `${glN(r.asked)} customers`],
-      ['  → Booking cancelled (this goal)', glN(r.cancelled)], ['  → Got the net anyway (sorted it out on a call)', glN(r.installed)], ['  → Still waiting', glN(r.waiting)],
-      [`The ${glN(r.cancelled)} cancelled wanted it: sooner · later · unclear`, `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`],
-      ['Share of all November cancellations', `${glPct(r.cancelled / r.all_cancels, 0)} (${glN(r.cancelled)} of ${glN(r.all_cancels)})`]],
-  });
+// Goal 3: overall cancellations = bookings that ended without net on (CSP declined, cancelled upstream, setup failed,
+// customer cancelled), as a share of bookings, per booking month, from booking_install (refreshed daily).
+// Only booking days at least GL_CANCEL_SETTLE days old count, so open bookings don't flatter the month.
+// Sub-part: customers who asked in chat for a different install date and were then cancelled. Measured by reading every
+// customer-typed chat once a month (not a daily query), so GL_RESCHED stays fixed until the next read.
+const GL_RESCHED = { month: 'November 2026', asked: 1494, cancelled: 879, installed: 550, waiting: 65, sooner: 565, later: 192, unclear: 122 };
+const GL_CANCEL = { base: '2026-11', release: '2026-12-16', settle: 7, target: null };
+dash.calc('gl_cancel', {
+  title: 'Goal 3: bookings cancelled, baseline month vs this month',
+  description: 'Bookings that ended without net on (CSP declined, cancelled upstream, setup failed, customer cancelled) as a share of bookings confirmed. Baseline = November 2026. This month counts only booking days at least 7 days old. Also the same share for settled booking days before and since the GROW-318 release (16 Dec 2026).',
+  inputs: ['booking_install'],
+  fn: (rows) => {
+    if (!rows.length) return [];
+    const today = glToday(), settled = glAddDays(today, -GL_CANCEL.settle), month = today.slice(0, 7);
+    const sum = (rs) => { const o = { booked: d3.sum(rs, (r) => r.BOOKED), days: rs.length }; for (const k of BI_ENDED) o[k] = d3.sum(rs, (r) => r[k]); o.ended = BI_ENDED.reduce((t, k) => t + o[k], 0); o.rate = o.booked ? o.ended / o.booked : null; o.first = rs.length ? d3.min(rs, (r) => r.DAY) : null; o.last = rs.length ? d3.max(rs, (r) => r.DAY) : null; return o; };
+    const base = sum(rows.filter((r) => r.DAY.slice(0, 7) === GL_CANCEL.base));
+    let cur = sum(rows.filter((r) => r.DAY.slice(0, 7) === month && r.DAY <= settled)), curMonth = month;
+    if (!cur.days) { const prev = glAddDays(`${month}-01`, -1).slice(0, 7); cur = sum(rows.filter((r) => r.DAY.slice(0, 7) === prev && r.DAY <= settled)); curMonth = prev; }
+    const since = sum(rows.filter((r) => r.DAY >= GL_CANCEL.release && r.DAY <= settled));
+    const before = sum(rows.filter((r) => r.DAY < GL_CANCEL.release && r.DAY >= glAddDays(GL_CANCEL.release, -Math.max(7, since.days))));
+    const out = { month: curMonth, settled, base_booked: base.booked, base_ended: base.ended, base_rate: base.rate,
+      booked: cur.booked, ended: cur.ended, rate: cur.rate, days: cur.days, first: cur.first, last: cur.last,
+      change: base.rate && cur.rate != null ? cur.rate / base.rate - 1 : null,
+      since_days: since.days, since_booked: since.booked, since_rate: since.rate, before_booked: before.booked, before_rate: before.rate, before_first: before.first };
+    for (const k of BI_ENDED) { out[`base_${k}`] = base[k]; out[`cur_${k}`] = cur[k]; }
+    Object.assign(out, glSigCols('sig', base.booked && cur.booked ? glZProp(base.ended, base.booked, cur.ended, cur.booked) : null));
+    return [out];
+  },
+});
+const glFeatList = (title, items) => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const wrap = el('div', 'gl-rel');
-  const head = el('div', 'gl-rel-head');
-  head.append(el('span', 'gl-rel-eyebrow', 'Feature for this goal'), el('span', 'st-pill upcoming', 'Ticket assigned · not released'));
-  const name = el('p', 'gl-rel-name');
-  const a = el('a', null, 'GROW-318 · Engineer’s contact card when a customer asks to change the date'); a.href = 'https://linear.app/wiom-reset/issue/GROW-318'; a.target = '_blank'; a.rel = 'noopener';
-  name.append(a);
-  wrap.append(head, name,
-    el('p', 'gl-rel-note', 'When a customer asks in chat for another day, the reply carries their engineer’s contact card, so they fix the new day with the engineer instead of cancelling. Today the reply only says the booking is confirmed.'),
-    el('p', 'gl-rel-note', 'Measured once a month by reading every customer chat (a keyword search finds only about 1 in 10 of these customers). November is the baseline; December is the first month to compare.'));
-  box.append(wrap);
+  wrap.append(el('span', 'gl-rel-eyebrow', title));
+  const list = el('ul', 'gl-feat');
+  for (const it of items) {
+    const li = el('li');
+    const top = el('div', 'gl-feat-top');
+    const name = el('p', 'gl-rel-name');
+    if (it.href) { const a = el('a', null, it.name); a.href = it.href; a.target = '_blank'; a.rel = 'noopener'; name.append(a); } else name.textContent = it.name;
+    top.append(name, el('span', `st-pill ${it.pill}`, it.pillText));
+    li.append(top, el('p', 'gl-rel-note', it.note));
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
+};
+dash.draw('gl_resched', (box) => {
+  const d = glData('gl_cancel')[0];
+  if (!d) { box.textContent = dash.data('gl_cancel').status === 'error' ? 'Couldn’t load bookings.' : 'Loading…'; return; }
+  const r = GL_RESCHED, sub = Math.round(r.cancelled * 0.5);
+  const f = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d');
+  const goal = GL_CANCEL.target, better = d.change != null && d.change < 0;
+  const done = goal != null && d.base_rate > goal ? Math.max(0, (d.base_rate - d.rate) / (d.base_rate - goal)) : 0;
+  const split = (pre) => `${glN(d[`${pre}CANCELLED_UPSTREAM`])} · ${glN(d[`${pre}DECLINED`])} · ${glN(d[`${pre}FAILED`])} · ${glN(d[`${pre}CANCELLED_CUSTOMER`])}`;
+  glCard(box, {
+    id: 'Goal 3', pill: better ? 'live' : 'wait', pillText: 'In progress',
+    title: 'Fewer cancelled bookings',
+    what: 'Share of confirmed bookings that end without the net: cancelled upstream, declined by the CSP, setup failed or cancelled by the customer.',
+    big: glPct(d.rate), bigLbl: `${glMonthName(d.month)}, bookings ${f(p(d.first))}–${f(p(d.last))} · ${goal == null ? 'goal not set yet' : `goal ${glPct(goal)}`}`, done,
+    capL: `November ${glPct(d.base_rate)}`, capR: goal == null ? 'Goal: to be set' : `Goal ${glPct(goal)}`,
+    meta: [[`Cancelled, ${glMonthName(d.month).split(' ')[0]} so far`, `${glN(d.ended)} of ${glN(d.booked)} bookings`],
+      ['November (baseline)', `${glN(d.base_ended)} of ${glN(d.base_booked)} (${glPct(d.base_rate)})`],
+      ['Change vs November', glSigned(d.change)],
+      ['Upstream · CSP declined · setup failed · customer, this month', split('cur_')],
+      ['Change vs November statistically significant?', glSigText(glSigGet(d, 'sig'))]],
+  });
+  box.querySelector('.st-meta').after(glSigBox([[`${glPct(d.rate)} vs November’s ${glPct(d.base_rate)}`, glSigGet(d, 'sig'), 'the change against November']]));
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const part = el('div', 'gl-rel');
+  part.append(el('span', 'gl-rel-eyebrow', 'Part of this goal · asked to change the date'));
+  part.append(el('p', 'gl-rel-name', 'Fewer cancellations after a customer asks to change the date'));
+  const m = el('dl', 'st-meta');
+  const row = (k, v) => m.append(el('dt', null, k), el('dd', 'st-num', v));
+  row('Asked in chat to change the date, November', `${glN(r.asked)} customers`);
+  row('  → Booking cancelled', `${glN(r.cancelled)} (${glPct(d.base_ended ? r.cancelled / d.base_ended : null, 0)} of all November cancellations)`);
+  row('  → Got the net anyway', glN(r.installed));
+  row('  → Still waiting', glN(r.waiting));
+  row('Cancelled ones wanted it: sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`);
+  row('Goal for this part', `${glN(sub)} a month or fewer (−50%)`);
+  part.append(m, el('p', 'gl-rel-note', 'Counted once a month by reading every customer chat (a keyword search finds only about 1 in 10 of these customers). November is the baseline; December is the first month to compare, read in early January.'));
+  box.append(part);
+  const rel = d.since_days
+    ? `Released 16 Dec 2026. Settled bookings since (${d.since_days} days): ${glPct(d.since_rate)} cancelled, against ${glPct(d.before_rate)} in the ${d.since_days} days before.`
+    : `Released 16 Dec 2026. Too early to read: bookings count here once they are ${GL_CANCEL.settle} days old, so the first bookings since release show on ${f(p(glAddDays(GL_CANCEL.release, GL_CANCEL.settle)))}.`;
+  box.append(glFeatList('Features for this goal', [
+    { name: 'GROW-318 · Engineer’s contact card when a customer asks to change the date', href: 'https://linear.app/wiom-reset/issue/GROW-318', pill: 'live', pillText: 'Live · 16 Dec',
+      note: `When a customer asks in chat for another day, the reply carries their engineer’s contact card, so they fix the new day with the engineer instead of cancelling. ${rel}` },
+  ]));
 });
 const glRows = (tbody, months, weeks, cells) => {
   tbody.replaceChildren();
