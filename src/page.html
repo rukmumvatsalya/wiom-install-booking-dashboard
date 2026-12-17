@@ -3679,7 +3679,6 @@ dash.draw('gl_resched', (box) => {
   const f = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d');
   const goal = GL_CANCEL.target, better = d.change != null && d.change < 0;
   const done = goal != null && d.base_rate > goal ? Math.max(0, (d.base_rate - d.rate) / (d.base_rate - goal)) : 0;
-  const split = (pre) => `${glN(d[`${pre}CANCELLED_UPSTREAM`])} · ${glN(d[`${pre}DECLINED`])} · ${glN(d[`${pre}FAILED`])} · ${glN(d[`${pre}CANCELLED_CUSTOMER`])}`;
   glCard(box, {
     id: 'Goal 3', pill: better ? 'live' : 'wait', pillText: 'In progress',
     title: 'Fewer cancelled bookings',
@@ -3689,7 +3688,7 @@ dash.draw('gl_resched', (box) => {
     meta: [[`Cancelled, ${glMonthName(d.month).split(' ')[0]} so far`, `${glN(d.ended)} of ${glN(d.booked)} bookings`],
       ['November (baseline)', `${glN(d.base_ended)} of ${glN(d.base_booked)} (${glPct(d.base_rate)})`],
       ['Change vs November', glSigned(d.change)],
-      ['Upstream · CSP declined · setup failed · customer, this month', split('cur_')],
+      ['  → Cancelled upstream', glN(d.cur_CANCELLED_UPSTREAM)], ['  → CSP declined', glN(d.cur_DECLINED)], ['  → Setup failed', glN(d.cur_FAILED)], ['  → Customer cancelled', glN(d.cur_CANCELLED_CUSTOMER)],
       ['Change vs November statistically significant?', glSigText(glSigGet(d, 'sig'))]],
   });
   box.querySelector('.st-meta').after(glSigBox([[`${glPct(d.rate)} vs November’s ${glPct(d.base_rate)}`, glSigGet(d, 'sig'), 'the change against November']]));
@@ -3703,7 +3702,7 @@ dash.draw('gl_resched', (box) => {
   row('  → Booking cancelled', `${glN(r.cancelled)} (${glPct(d.base_ended ? r.cancelled / d.base_ended : null, 0)} of all November cancellations)`);
   row('  → Got the net anyway', glN(r.installed));
   row('  → Still waiting', glN(r.waiting));
-  row('Cancelled ones wanted it: sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`);
+  row('Wanted it sooner · later · unclear', `${glN(r.sooner)} · ${glN(r.later)} · ${glN(r.unclear)}`);
   row('Goal for this part', `${glN(sub)} a month or fewer (−50%)`);
   part.append(m, el('p', 'gl-rel-note', 'Counted once a month by reading every customer chat (a keyword search finds only about 1 in 10 of these customers). November is the baseline; December is the first month to compare, read in early January.'));
   box.append(part);
