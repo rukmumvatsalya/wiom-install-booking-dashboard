@@ -1,0 +1,16 @@
+{
+ "title": "GROW-417: install dates picked, by app build",
+ "description": "Per day (IST) and app build: customers who picked an install date, had the booking confirmed within 1 day, and picked the 4th or 5th date.",
+ "langs": {
+  "sql": "sql"
+ },
+ "source": {
+  "kind": "call",
+  "connector": "Metabase",
+  "tool": "execute_sql",
+  "args": {
+   "database_id": 113,
+   "sql": "-- GROW-417 (live 24 Dec 2026, app builds 2026_12_24 and later): the date page shows 5 install dates instead of 3.\n-- Each customer's first confirmed install date since 18 Dec, per day (IST) and app build (new = 5 dates), and whether the booking was confirmed within 1 day.\n-- PICKED_DAY_4_5 = picked the 4th or 5th date, out of DAY_KNOWN (picks where the app logged which date it was).\nWITH d AS (\n  SELECT RIGHT(MOBILE, 10) AS M, TRY_TO_TIMESTAMP(TIMESTAMP) AS T, IFF(APP_VERSION >= '2026_12_24', 'new', 'old') AS GRP,\n    TRY_TO_NUMBER(TO_VARCHAR(PROPERTIES:\"event_props.picked_position\")) AS P\n  FROM PROD_DB.CLEVERTAP_CUSTOMER_API.CLEVERTAP_EVENTS\n  WHERE EVENT_NAME = 'install_date_confirmed' AND TIMESTAMP >= '2026-12-18' AND MOBILE IS NOT NULL\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY RIGHT(MOBILE, 10) ORDER BY TIMESTAMP) = 1\n), e AS (\n  SELECT RIGHT(TO_VARCHAR(mobile), 10) AS M, DATEADD('second', 19800, added_time) AS T\n  FROM PROD_DB.PUBLIC.BOOKINGVANILLA_AUDIT\n  WHERE added_time >= '2026-12-17' AND event_name = 'booking_confirmed'\n)\nSELECT TO_VARCHAR(d.T::DATE, 'YYYY-MM-DD') AS DAY, d.GRP, COUNT(DISTINCT d.M) AS PICKED,\n  COUNT(DISTINCT IFF(e.T >= DATEADD(hour, -1, d.T) AND e.T < DATEADD(day, 1, d.T), d.M, NULL)) AS BOOKED_1D,\n  COUNT(DISTINCT IFF(d.P IS NOT NULL, d.M, NULL)) AS DAY_KNOWN,\n  COUNT(DISTINCT IFF(d.P >= 4, d.M, NULL)) AS PICKED_DAY_4_5\nFROM d LEFT JOIN e ON e.M = d.M\nGROUP BY 1, 2 ORDER BY 1, 2"
+  }
+ }
+}

@@ -997,7 +997,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our three goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (November: 96.4%), calls to Wiom after an engineer is assigned should halve, from 29.9 to 15.0 for every 100 bookings (from the 15 Oct–15 Nov level), and fewer confirmed bookings should end cancelled (November: 58.8%); cancellations after a customer asks in chat to change the date are one part of that, and should halve from 879 a month. Under each goal: the features for it (Goal 1: J6 from 18 Nov, J7 from 22 Dec, address typed in chat from 27 Dec, drop-off push notifications, wider date range with dev · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, 16 Dec), the day each went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (November: 96.4%), calls to Wiom after an engineer is assigned should halve, from 29.9 to 15.0 for every 100 bookings (from the 15 Oct–15 Nov level), and fewer confirmed bookings should end cancelled (November: 58.8%); cancellations after a customer asks in chat to change the date are one part of that, and should halve from 879 a month. Under each goal: the features for it (Goal 1: J6 from 18 Nov, J7 from 22 Dec, address typed in chat from 27 Dec, 5 install dates from 24 Dec, drop-off push notifications · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, 16 Dec), the day each went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
@@ -3068,6 +3068,7 @@ dash.loader('goal_addr', glLoader());
 dash.loader('goal_calls', glLoader());
 dash.loader('goal_confirmed', glLoader());
 dash.loader('goal_grow410', glLoader());
+dash.loader('goal_grow417', glLoader());
 dash.loader('goal_popup', glLoader());
 dash.loader('goal_cancel_day', glLoader());
 dash.loader('goal_call_when', glLoader());
@@ -3552,9 +3553,8 @@ dash.draw('gl_addr', (box) => {
   box.querySelector('.st-meta').after(glSigBox([[`${glPct(r.submitted)} vs November’s ${glPct(r.base_submitted)}`, glSigGet(r, 'sig'), 'the change against November']]));
   box.insertBefore(glRelease(), box.querySelector('.gl-link'));
   box.insertBefore(glGrow410(), box.querySelector(':scope > .gl-link'));
+  box.insertBefore(glGrow417(), box.querySelector(':scope > .gl-link'));
   box.insertBefore(glFeatList('More features for this goal', [
-    { name: 'Wider range of install dates', pill: 'upcoming', pillText: 'With dev',
-      note: 'More days to pick from on the date page, so customers who don’t find a day that suits them don’t leave before the address.' },
     { name: 'Push notification: left at the voice-recording page', pill: 'live', pillText: 'Live',
       note: 'Customers who leave the address voice-recording page get a push notification to come back and finish the address.' },
     { name: 'Push notification: left at the date page', pill: 'live', pillText: 'Live',
@@ -3669,6 +3669,60 @@ const glGrow410 = () => {
   row('Address screen opened by itself', `${glN(d.after_open)} of ${glN(d.after_n)}`);
   wrap.append(hero, tiles, meta, glSigBox([[`${pts >= 0 ? '+' : '−'}${Math.abs(pts).toFixed(1)} pts booked`, sig, 'the change since GROW-410']]));
   wrap.append(el('p', 'gl-rel-note', 'Covers only customers who type their address in chat, about 50 a day. Today and yesterday are left out, so everyone counted has had a full day to book.'));
+  return wrap;
+};
+// GROW-417 (live 24 Dec 2026): 5 install dates instead of 3. Before = every pick 18–23 Dec; since = picks on builds with 5 dates, from 25 Dec.
+const GL_417 = '2026-12-24';
+dash.calc('gl_grow417', {
+  title: 'Goal 1 feature: 5 install dates (GROW-417), before and since release',
+  description: 'Customers who picked an install date: share with the booking confirmed within 1 day, 18–23 Dec 2026 against new-build picks since 25 Dec, and the share who picked the 4th or 5th date. Also all payers booked within 1 day since 27 Dec, when GROW-410 and GROW-417 were both live, against the same weekdays before 24 Dec. Leaves out today and yesterday.',
+  inputs: ['goal_grow417', 'goal_addr'],
+  fn: (rows, addr) => {
+    if (!rows.length) return [];
+    const end = glAddDays(glToday(), -1), sum = (rs, k) => d3.sum(rs, (r) => r[k]);
+    const b = rows.filter((r) => r.DAY < GL_417), a = rows.filter((r) => r.GRP === 'new' && r.DAY > GL_417 && r.DAY < end), days = [...new Set(a.map((r) => r.DAY))].sort();
+    const from = '2026-12-27', post = addr.filter((r) => r.DAY >= from && r.DAY < end), last = d3.max(post, (r) => r.DAY) || null;
+    let shift = 7; while (last && glAddDays(last, -shift) >= GL_417) shift += 7;
+    const pre = last ? addr.filter((r) => r.DAY >= glAddDays(from, -shift) && r.DAY <= glAddDays(last, -shift)) : [];
+    return [{ days: days.length, last_day: days[days.length - 1] || null, before_n: sum(b, 'PICKED'), before_booked: sum(b, 'BOOKED_1D'), after_n: sum(a, 'PICKED'), after_booked: sum(a, 'BOOKED_1D'), day_known: sum(a, 'DAY_KNOWN'), day45: sum(a, 'PICKED_DAY_4_5'),
+      both_last: last, both_pre_from: last ? glAddDays(from, -shift) : null, both_pre_to: last ? glAddDays(last, -shift) : null,
+      both_pre: sum(pre, 'PAID') ? sum(pre, 'BOOKED_1D') / sum(pre, 'PAID') : null, both_post: sum(post, 'PAID') ? sum(post, 'BOOKED_1D') / sum(post, 'PAID') : null,
+      ...glSigCols('sig', glZProp(sum(b, 'BOOKED_1D'), sum(b, 'PICKED'), sum(a, 'BOOKED_1D'), sum(a, 'PICKED'))),
+      ...glSigCols('sig_both', glZProp(sum(pre, 'BOOKED_1D'), sum(pre, 'PAID'), sum(post, 'BOOKED_1D'), sum(post, 'PAID'))) }];
+  },
+});
+const glGrow417 = () => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const f = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d'), fs = (x) => f(p(x)), wrap = el('div', 'gl-rel');
+  const spts = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(1)} pts`;
+  const head = el('div', 'gl-rel-head');
+  head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live · early read'));
+  const name = el('p', 'gl-rel-name'), a = el('a', null, 'GROW-417 · Wider range of install dates (3 → 5)');
+  a.href = 'https://linear.app/wiom-reset/issue/GROW-417'; a.target = '_blank'; a.rel = 'noopener'; name.append(a);
+  wrap.append(head, name);
+  const d = glData('gl_grow417')[0];
+  if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_grow417').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
+  wrap.append(el('p', 'gl-rel-date', `Released 24 Dec 2026 · ${d.days} full day${d.days === 1 ? '' : 's'} counted`));
+  if (!d.after_n) { wrap.append(el('p', 'gl-rel-note', 'No settled days since release yet.')); return wrap; }
+  const b = d.before_booked / d.before_n, n = d.after_booked / d.after_n, pts = (n - b) * 100, sig = glSigGet(d, 'sig'), good = pts > 0 && sig && sig.sig;
+  const hero = el('div', `gl-rel-hero${good ? ' up' : ''}`);
+  hero.append(el('b', 'st-num', `${spts(pts)} booked`), el('span', null, 'Customers who picked an install date and had the booking confirmed within 1 day.'));
+  const tiles = el('div', 'gl-rel-tiles');
+  const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); return t; };
+  tiles.append(tile('Before · 3 dates, 18–23 Dec', glPct(b), `booked · ${glN(d.before_booked)} of ${glN(d.before_n)}`), el('span', 'gl-rel-arrow', '→'), tile(`Since · 5 dates, 25 Dec–${fs(d.last_day)}`, glPct(n), `booked · ${glN(d.after_booked)} of ${glN(d.after_n)}`, pts > 0 ? 'new' : ''));
+  const meta = el('dl', 'st-meta');
+  const row = (k, v) => meta.append(el('dt', null, k), el('dd', 'st-num', v));
+  row('Picked day 4 or 5', `${glPct(d.day_known ? d.day45 / d.day_known : null)} · ${glN(d.day45)} of ${glN(d.day_known)}`);
+  wrap.append(hero, tiles, meta);
+  const tests = [[`${spts(pts)} booked`, sig, 'the change since GROW-417']];
+  if (d.both_pre != null && d.both_post != null) {
+    wrap.append(el('p', 'gl-rel-chart-title', 'All payers booked within 1 day, GROW-410 and GROW-417 both live'));
+    const t2 = el('div', 'gl-rel-tiles');
+    t2.append(tile(`Before · ${fs(d.both_pre_from)}–${fs(d.both_pre_to)}`, glPct(d.both_pre), 'same weekdays'), el('span', 'gl-rel-arrow', '→'), tile(`Since · 27 Dec–${fs(d.both_last)}`, glPct(d.both_post), 'both releases live', d.both_post > d.both_pre ? 'new' : ''));
+    wrap.append(t2);
+    tests.push([`${spts((d.both_post - d.both_pre) * 100)} for all payers`, glSigGet(d, 'sig_both'), 'the all-payer change']);
+  }
+  wrap.append(glSigBox(tests), el('p', 'gl-rel-note', 'About 99% of customers who pick a date were already booking, so there is little room to rise here. Reschedules and installs are not measured yet. Today and yesterday are left out.'));
   return wrap;
 };
 dash.draw('gl_calls', (box) => {
