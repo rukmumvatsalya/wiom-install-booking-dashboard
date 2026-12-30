@@ -997,7 +997,7 @@ tr.ifn-sel td { background: var(--w-brand-tint); }
   <header class="st-head">
     <p class="st-eyebrow">Booking to install · goals</p>
     <h1 class="st-title">Our three goals</h1>
-    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (October: 94.8%), calls to Wiom after an engineer is assigned should fall from 5,239 a month to 2,500, and fewer confirmed bookings should end cancelled (November: 58.8%); cancellations after a customer asks in chat to change the date are one part of that, and should halve from 879 a month. Under each goal: the features for it (Goal 1: J6 from 18 Nov, drop-off push notifications, wider date range with dev · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, 16 Dec), the day each went live, and what changed since.</p>
+    <p class="st-lede">98.5% of customers who pay the booking fee should submit their address (November: 96.4%), calls to Wiom after an engineer is assigned should halve, from 29.9 to 15.0 for every 100 bookings (from the 15 Oct–15 Nov level), and fewer confirmed bookings should end cancelled (November: 58.8%); cancellations after a customer asks in chat to change the date are one part of that, and should halve from 879 a month. Under each goal: the features for it (Goal 1: J6 from 18 Nov, J7 from 22 Dec, address typed in chat from 27 Dec, drop-off push notifications, wider date range with dev · Goal 2: chat call icon, 4 Dec · Goal 3: engineer contact in chat, 16 Dec), the day each went live, and what changed since.</p>
   </header>
 
   <div class="gl-goals">
@@ -3050,7 +3050,7 @@ const glSigBox = (rows) => {
   }
   return box;
 };
-const GL_BASE = { month: '2026-10', ds_calls: 5239, ds_csp: 1232, ds_missed: 38, target_calls: 2500, addr_goal: 0.985 };
+const GL_BASE = { month: '2026-10', addr_month: '2026-11', ds_calls: 5239, ds_csp: 1232, ds_missed: 38, addr_goal: 0.985, calls_from: '2026-10-15', calls_to: '2026-11-15', calls_cut: 0.5 };
 const glTd = (tr, cls, t) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = t; tr.append(c); return c; };
 
 const glLoader = (num) => ({
@@ -3066,6 +3066,8 @@ const glLoader = (num) => ({
 });
 dash.loader('goal_addr', glLoader());
 dash.loader('goal_calls', glLoader());
+dash.loader('goal_confirmed', glLoader());
+dash.loader('goal_grow410', glLoader());
 dash.loader('goal_popup', glLoader());
 dash.loader('goal_cancel_day', glLoader());
 dash.loader('goal_call_when', glLoader());
@@ -3120,26 +3122,32 @@ dash.calc('gl_months', {
   },
 });
 dash.calc('gl_addr_month', {
-  title: 'Goal 1: address drop-off after payment, now vs October',
-  description: 'This month’s share of booking-fee payers who submitted their address (payers up to the day before yesterday) against October, with the goal of 98.5%.',
-  inputs: ['gl_months'],
-  fn: (months) => {
+  title: 'Goal 1: address drop-off after payment, now vs November',
+  description: 'This month’s share of booking-fee payers who submitted their address (payers up to the day before yesterday) against November, with the goal of 98.5%.',
+  inputs: ['gl_months', 'goal_addr'],
+  fn: (months, addr) => {
     // Payers need two days to settle, so on the 1st and 2nd of a month the current month has none yet: show last month.
     let cur = months.find((r) => r.current) || months[0];
     const fallback = !!(cur && cur.current && !cur.paid && months.length > 1);
     if (fallback) cur = months[months.indexOf(cur) + 1];
-    const oct = months.find((r) => r.month === GL_BASE.month);
-    const sig = cur && oct && cur !== oct ? glZProp(oct.no_address, oct.paid, cur.no_address, cur.paid) : null;
-    return cur ? [{ ...glSigCols('sig', sig), month: cur.month, fallback, next_from: glAddDays(glToday(), 1), dropoff: cur.dropoff, paid: cur.paid, no_address: cur.no_address, oct_dropoff: oct ? oct.dropoff : null, submitted: cur.dropoff == null ? null : 1 - cur.dropoff, oct_submitted: oct && oct.dropoff != null ? 1 - oct.dropoff : null, goal: GL_BASE.addr_goal }] : [];
+    const base = months.find((r) => r.month === GL_BASE.addr_month);
+    const sig = cur && base && cur !== base ? glZProp(base.no_address, base.paid, cur.no_address, cur.paid) : null;
+    // Booking confirmed within 7 days: only payment days with 7 full days behind them, against the same dates of the baseline month.
+    const lim = cur ? [glAddDays(glToday(), -8), `${cur.month}-31`].sort()[0] : '';
+    const upto = cur && lim >= `${cur.month}-01` ? d3.max(addr.filter((r) => r.DAY.startsWith(cur.month) && r.DAY <= lim), (r) => r.DAY) : null;
+    const book = (m) => { const rs = addr.filter((r) => r.DAY.startsWith(m) && r.DAY.slice(8) <= upto.slice(8)); const n = d3.sum(rs, (r) => r.PAID); return n ? d3.sum(rs, (r) => r.BOOKED_7D) / n : null; };
+    const booked = { book_upto: upto || null, book_rate: upto ? book(cur.month) : null, book_base: upto ? book(GL_BASE.addr_month) : null };
+    return cur ? [{ ...glSigCols('sig', sig), ...booked, month: cur.month, fallback, next_from: glAddDays(glToday(), 1), dropoff: cur.dropoff, paid: cur.paid, no_address: cur.no_address, base_dropoff: base ? base.dropoff : null, submitted: cur.dropoff == null ? null : 1 - cur.dropoff, base_submitted: base && base.dropoff != null ? 1 - base.dropoff : null, goal: GL_BASE.addr_goal }] : [];
   },
 });
 // Goal 1's feature: GROW-169 (J6, pay -> address -> date). Release = first day a J6 payer appears.
 // Settled payers only (up to the day before yesterday), as the goal card. Before = the same number of days just before release.
 dash.calc('gl_addr_release', {
-  title: 'Goal 1 feature: J6 booking (GROW-169), before and since release',
-  description: 'Release day of J6 (first J6 booking-fee payer), then for payers up to the day before yesterday: J6 against J5 on the same days, and all payers since release against the same number of days just before it. Rate = share who submitted their address.',
+  title: 'Goal 1 feature: J6 and J7 booking, before and since release',
+  description: 'Release day of J6 (first J6 booking-fee payer), then for payers up to the day before yesterday: J6 and J7 together (j6_ columns) against J5 on the same days, J6 and J7 on their own, and all payers since release against the same number of days just before it. Rate = share who submitted their address.',
   inputs: ['goal_addr'],
   fn: (addr) => {
+    const isNew = (r) => r.ARM === 'J6' || r.ARM === 'J7';
     const j6days = addr.filter((r) => r.ARM === 'J6' && r.PAID > 0).map((r) => r.DAY).sort();
     if (!j6days.length) return [];
     const release = j6days[0], settled = glAddDays(glToday(), -1);
@@ -3148,11 +3156,12 @@ dash.calc('gl_addr_release', {
     if (!n) return [{ release, days: 0 }];
     const before = addr.filter((r) => r.DAY >= glAddDays(release, -n) && r.DAY < release);
     const agg = (rows) => { const paid = d3.sum(rows, (r) => r.PAID), got = d3.sum(rows, (r) => r.ADDRESS_EVER); return { paid, miss: paid - got, rate: paid ? got / paid : null }; };
-    const j6 = agg(since.filter((r) => r.ARM === 'J6')), j5 = agg(since.filter((r) => r.ARM === 'J5'));
+    const j6 = agg(since.filter(isNew)), only6 = agg(since.filter((r) => r.ARM === 'J6')), j7 = agg(since.filter((r) => r.ARM === 'J7')), j5 = agg(since.filter((r) => r.ARM === 'J5'));
     const all = agg(since), pre = agg(before);
     const drop = (a) => (a.rate == null ? null : 1 - a.rate);
     return [{ release, days: n, last_day: glAddDays(settled, -1), before_from: glAddDays(release, -n),
       j6_paid: j6.paid, j6_rate: j6.rate, j6_miss: j6.miss, j5_paid: j5.paid, j5_rate: j5.rate, j5_miss: j5.miss,
+      only6_rate: only6.rate, only6_paid: only6.paid, j7_rate: j7.rate, j7_paid: j7.paid, j7_miss: j7.miss,
       j6_vs_j5_pts: j6.rate != null && j5.rate != null ? j6.rate - j5.rate : null,
       j6_vs_j5_drop: drop(j5) ? drop(j6) / drop(j5) - 1 : null,
       all_rate: all.rate, all_paid: all.paid, before_rate: pre.rate, before_paid: pre.paid,
@@ -3163,21 +3172,26 @@ dash.calc('gl_addr_release', {
   },
 });
 dash.calc('gl_calls_month', {
-  title: 'Goal 2: calls to Wiom after engineer assignment, now vs October',
-  description: 'This month’s calls to Wiom so far and projected for the full month, the change against October on the same count, and what that means against the data science team’s October baseline of 5,239 and the goal of 2,500 (set 7 Dec 2026, was 2,000).',
-  inputs: ['gl_months', 'goal_calls'],
-  fn: (months, calls) => {
-    const cur = months.find((r) => r.current) || months[0];
+  title: 'Goal 2: calls to Wiom per 100 bookings after engineer assignment',
+  description: 'Calls to Wiom between engineer assignment and installation for every 100 bookings confirmed on the same days: this month’s full days against 15 Oct–15 Nov 2026. Goal = half of that starting level (set 30 Dec 2026; was 2,500 calls a month).',
+  inputs: ['gl_months', 'goal_calls', 'goal_confirmed'],
+  fn: (months, calls, conf) => {
+    // On the 1st there is no full day yet: show last month.
+    let cur = months.find((r) => r.current) || months[0];
+    if (cur && cur.current && !cur.days_counted && months.length > 1) cur = months[months.indexOf(cur) + 1];
     if (!cur) return [];
-    const ch = cur.change_vs_oct;
-    // October's daily calls against this month's full days (the days the projection uses)
-    const oct = calls.filter((r) => r.DAY.startsWith(GL_BASE.month)).map((r) => r.WIOM_CALLS);
-    const now = calls.filter((r) => r.DAY.startsWith(cur.month)).sort((a, b) => (a.DAY < b.DAY ? -1 : 1)).slice(0, cur.days_counted).map((r) => r.WIOM_CALLS);
-    const sig = cur.current ? glTTest(oct, now) : null;
-    return [{ month: cur.month, so_far: cur.wiom_calls, so_far_now: cur.wiom_incl_today, projected: cur.wiom_projected, days_counted: cur.days_counted,
-      change_vs_oct: ch, ds_equivalent: ch == null ? null : Math.round(GL_BASE.ds_calls * (1 + ch)),
-      target: GL_BASE.target_calls, target_change: GL_BASE.target_calls / GL_BASE.ds_calls - 1,
-      share_to_csp: cur.share_to_csp, csp_missed: cur.csp_missed, csp_calls: cur.csp_calls, ...glSigCols('sig', sig) }];
+    const booked = new Map(conf.map((r) => [r.DAY, r.CONFIRMED]));
+    const span = (from, to) => {
+      const rs = calls.filter((r) => r.DAY >= from && r.DAY <= to && r.DAY < glToday() && booked.get(r.DAY));
+      const c = d3.sum(rs, (r) => r.WIOM_CALLS), b = d3.sum(rs, (r) => booked.get(r.DAY));
+      return { calls: c, booked: b, rate: b ? c / b * 100 : null, daily: rs.map((r) => r.WIOM_CALLS / booked.get(r.DAY) * 100), last: d3.max(rs, (r) => r.DAY) || null };
+    };
+    const base = span(GL_BASE.calls_from, GL_BASE.calls_to), now = span(`${cur.month}-01`, `${cur.month}-31`);
+    if (base.rate == null || now.rate == null) return [];
+    const target = base.rate * (1 - GL_BASE.calls_cut);
+    return [{ month: cur.month, last_day: now.last, calls: now.calls, booked: now.booked, rate: now.rate, base_calls: base.calls, base_booked: base.booked, base_rate: base.rate,
+      target, change: now.rate / base.rate - 1, done: (base.rate - now.rate) / (base.rate - target), allowed: Math.round(now.booked * target / 100),
+      share_to_csp: cur.share_to_csp, csp_missed: cur.csp_missed, csp_calls: cur.csp_calls, ...glSigCols('sig', glTTest(base.daily, now.daily)) }];
   },
 });
 dash.calc('gl_weeks', {
@@ -3520,7 +3534,7 @@ const glCard = (box, o) => {
 dash.draw('gl_addr', (box) => {
   const r = glData('gl_addr_month')[0];
   if (!r) { box.textContent = dash.data('gl_addr_month').status === 'error' ? 'Couldn’t load payments.' : 'Loading…'; return; }
-  const start = r.oct_submitted != null ? r.oct_submitted : r.submitted;
+  const start = r.base_submitted != null ? r.base_submitted : r.submitted;
   const done = r.goal > start ? Math.max(0, (r.submitted - start) / (r.goal - start)) : 0;
   const ok = r.submitted >= r.goal;
   const goalDrop = 1 - r.goal;
@@ -3528,14 +3542,16 @@ dash.draw('gl_addr', (box) => {
     id: 'Goal 1', pill: ok ? 'ok' : 'wait', pillText: ok ? 'On goal' : 'In progress',
     title: 'Address submitted after payment', what: 'Share of customers who paid the booking fee and then submitted their address.',
     big: glPct(r.submitted), bigLbl: r.fallback ? `${glMonthName(r.month)}, full month · this month’s number starts ${d3.utcFormat('%-d %b')(d3.utcParse('%Y-%m-%d')(r.next_from))} · goal ${glPct(r.goal)}` : `${glMonthName(r.month)} so far · goal ${glPct(r.goal)}`, done,
-    capL: `October ${glPct(r.oct_submitted)}`, capR: `Goal ${glPct(r.goal)}`,
+    capL: `November ${glPct(r.base_submitted)}`, capR: `Goal ${glPct(r.goal)}`,
     meta: [[r.fallback ? `Paid in ${glMonthName(r.month).split(' ')[0]}` : 'Paid this month', glN(r.paid)], ['No address yet', `${glN(r.no_address)} (${glPct(r.dropoff)})`],
-      ['Goal in drop-off', `${glPct(goalDrop)}, ${glSigned(r.oct_dropoff ? goalDrop / r.oct_dropoff - 1 : null)} vs October’s ${glPct(r.oct_dropoff)}`],
-      ['Way to goal covered since October', glPct(done, 0)], ['Change vs October statistically significant?', glSigText(glSigGet(r, 'sig'))]],
+      ['Goal in drop-off', `${glPct(goalDrop)}, ${glSigned(r.base_dropoff ? goalDrop / r.base_dropoff - 1 : null)} vs November’s ${glPct(r.base_dropoff)}`],
+      ...(r.book_rate == null ? [] : [[`Booked in 7 days, paid 1–${Number(r.book_upto.slice(8))} ${glMonthName(r.month).slice(0, 3)}`, glPct(r.book_rate)], [`Booked in 7 days, paid 1–${Number(r.book_upto.slice(8))} Nov`, glPct(r.book_base)]]),
+      ['Way to goal covered since November', glPct(done, 0)], ['Statistically significant?', glSigText(glSigGet(r, 'sig'))]],
     link: ['See the Futwork calls that recover them →', 'futwork'],
   });
-  box.querySelector('.st-meta').after(glSigBox([[`${glPct(r.submitted)} vs October’s ${glPct(r.oct_submitted)}`, glSigGet(r, 'sig'), 'the change against October']]));
+  box.querySelector('.st-meta').after(glSigBox([[`${glPct(r.submitted)} vs November’s ${glPct(r.base_submitted)}`, glSigGet(r, 'sig'), 'the change against November']]));
   box.insertBefore(glRelease(), box.querySelector('.gl-link'));
+  box.insertBefore(glGrow410(), box.querySelector(':scope > .gl-link'));
   box.insertBefore(glFeatList('More features for this goal', [
     { name: 'Wider range of install dates', pill: 'upcoming', pillText: 'With dev',
       note: 'More days to pick from on the date page, so customers who don’t find a day that suits them don’t leave before the address.' },
@@ -3545,7 +3561,7 @@ dash.draw('gl_addr', (box) => {
       note: 'Customers who leave without confirming an install date get a push notification 10 minutes later to come back and pick one.' },
   ]), box.querySelector(':scope > .gl-link'));
 });
-// Simple bars: share of payers with no address, before release vs since (J5, J6), with the goal marked. Lower is better.
+// Simple bars: share of payers with no address, before release vs since (J5, J6, J7), with the goal marked. Lower is better.
 const glReleaseChart = (d) => {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const p = d3.utcParse('%Y-%m-%d'), fs = d3.utcFormat('%-d %b');
@@ -3555,7 +3571,8 @@ const glReleaseChart = (d) => {
   const bars = [
     ['Before release', `all payers, ${fs(p(d.before_from))}–${fs(p(glAddDays(d.release, -1)))}`, d.before_rate == null ? null : 1 - d.before_rate, 'old'],
     ['Old flow (J5)', `since release, ${fs(p(d.release))}–${fs(p(d.last_day))}`, d.j5_rate == null ? null : 1 - d.j5_rate, 'old'],
-    ['New flow (J6)', `since release, same days`, d.j6_rate == null ? null : 1 - d.j6_rate, 'new'],
+    ['J6', `same days, ${glN(d.only6_paid)} paid`, d.only6_rate == null ? null : 1 - d.only6_rate, 'new'],
+    ['J7 (early)', `since 22 Dec, ${glN(d.j7_paid)} paid`, d.j7_rate == null ? null : 1 - d.j7_rate, 'new'],
   ];
   const max = Math.max(goal, ...bars.map((b) => b[2] || 0)) * 1.15;
   const list = el('div', 'gl-bars');
@@ -3583,22 +3600,22 @@ const glRelease = () => {
   head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', 'Live · rolling out'));
   wrap.append(head);
   const name = el('p', 'gl-rel-name');
-  const a = el('a', null, 'GROW-169 · J6 booking: pay → address → date'); a.href = 'https://linear.app/wiom-reset/issue/GROW-169/get-customers-who-paid-the-booking-fee-to-booking-confirmed-new-pay'; a.target = '_blank'; a.rel = 'noopener';
+  const a = el('a', null, 'J6 + J7 booking: pay → address → date (GROW-169, GROW-444)'); a.href = 'https://linear.app/wiom-reset/issue/GROW-169/get-customers-who-paid-the-booking-fee-to-booking-confirmed-new-pay'; a.target = '_blank'; a.rel = 'noopener';
   name.append(a); wrap.append(name);
   const d = glData('gl_addr_release')[0];
   if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_addr_release').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
-  wrap.append(el('p', 'gl-rel-date', `Released ${f(p(d.release))} (first J6 payment, app build 2026_11_18)${d.days ? ` · ${d.days} full days of payers since` : ''}`));
+  wrap.append(el('p', 'gl-rel-date', `Released ${f(p(d.release))} (J6), J7 from 22 Dec 2026${d.days ? ` · ${d.days} full days of payers since` : ''}`));
   if (!d.days) { wrap.append(el('p', 'gl-rel-note', 'No settled payers since release yet.')); return wrap; }
   const better = d.j6_vs_j5_pts != null && d.j6_vs_j5_pts > 0;
   const hero = el('div', `gl-rel-hero${better ? ' up' : ''}`);
-  hero.append(el('b', 'st-num', d.j6_vs_j5_drop == null ? '—' : `${glSigned(d.j6_vs_j5_drop)} drop-off`),
-    el('span', null, `J6 payers who never submitted an address, against J5 payers on the same days (${fs(p(d.release))}–${fs(p(d.last_day))}). ${d.j6_vs_j5_pts == null ? '' : `${d.j6_vs_j5_pts >= 0 ? '+' : '−'}${Math.abs(d.j6_vs_j5_pts * 100).toFixed(1)} pts address submitted.`}`));
+  hero.append(el('b', 'st-num', d.j6_vs_j5_pts == null ? '—' : `${d.j6_vs_j5_pts >= 0 ? '+' : '−'}${Math.abs(d.j6_vs_j5_pts * 100).toFixed(1)} pts submitted`),
+    el('span', null, `J6 and J7 payers who submitted their address, against J5 payers (${fs(p(d.release))}–${fs(p(d.last_day))}). ${d.j6_vs_j5_drop == null ? '' : `${glSigned(d.j6_vs_j5_drop)} in payers lost without an address.`}`));
   wrap.append(hero);
   const tiles = el('div', 'gl-rel-tiles');
   const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); tiles.append(t); };
-  tile('Before · J5 (old flow), same days', glPct(d.j5_rate == null ? null : 1 - d.j5_rate), `no address · ${glN(d.j5_miss)} of ${glN(d.j5_paid)} paid`);
+  tile('Before · J5 (old flow), same days', glPct(d.j5_rate), `submitted · ${glN(d.j5_paid - d.j5_miss)} of ${glN(d.j5_paid)} paid`);
   tiles.append(el('span', 'gl-rel-arrow', '→'));
-  tile('Now · J6 (new flow)', glPct(d.j6_rate == null ? null : 1 - d.j6_rate), `no address · ${glN(d.j6_miss)} of ${glN(d.j6_paid)} paid`, better ? 'new' : '');
+  tile('Now · J6 + J7 (new flow)', glPct(d.j6_rate), `submitted · ${glN(d.j6_paid - d.j6_miss)} of ${glN(d.j6_paid)} paid`, better ? 'new' : '');
   wrap.append(tiles);
   wrap.append(glReleaseChart(d));
   const meta = el('dl', 'st-meta');
@@ -3606,29 +3623,68 @@ const glRelease = () => {
   row(`All payers, ${d.days} days before release`, `${glPct(d.before_rate)} of ${glN(d.before_paid)}`);
   row(`All payers since release`, `${glPct(d.all_rate)} of ${glN(d.all_paid)}`);
   row('Change for all payers', d.all_vs_before_pts == null ? '—' : `${Math.abs(d.all_vs_before_pts) < 0.0005 ? '' : d.all_vs_before_pts > 0 ? '+' : '−'}${Math.abs(d.all_vs_before_pts * 100).toFixed(1)} pts · ${glSigned(d.all_vs_before_drop)} drop-off`);
-  row('Payers on J6 so far', glPct(d.j6_share, 0));
+  row('Payers on J6 or J7 so far', glPct(d.j6_share, 0));
   wrap.append(meta);
-  wrap.append(glSigBox([[`J6 vs J5: ${glSigned(d.j6_vs_j5_drop)} drop-off`, glSigGet(d, 'sig_j6'), 'the J6 vs J5 gap'], [`All payers, before vs since: ${glSigned(d.all_vs_before_drop)} drop-off`, glSigGet(d, 'sig_all'), 'the all-payer change']]));
-  wrap.append(el('p', 'gl-rel-note', `Read J6 against J5: both run on the same days, so the comparison is fair. The all-payer change stays small while only ${glPct(d.j6_share, 0)} of payers get J6, and grows as the rollout widens. Address counted any time after payment; the last two days are left out while those payers are still submitting.`));
+  wrap.append(glSigBox([[`J6 + J7 vs J5: ${glSigned(d.j6_vs_j5_drop)} drop-off`, glSigGet(d, 'sig_j6'), 'the J6 + J7 vs J5 gap'], [`All payers, before vs since: ${glSigned(d.all_vs_before_drop)} drop-off`, glSigGet(d, 'sig_all'), 'the all-payer change']]));
+  wrap.append(el('p', 'gl-rel-note', `J5 and the new flows ran on the same dates, but J5 is now small and most of its payers are from November. J7 is early: new customers only, all recent payers. ${glPct(d.j6_share, 0)} of payers since release got J6 or J7. Address counted any time after payment; the last two days are left out while those payers are still submitting.`));
   const more = el('a', 'gl-link', 'See J6 screen by screen in Features shipped →'); more.href = '#';
   more.addEventListener('click', (e) => { e.preventDefault(); dash.setParams({ tab: 'features' }); setTimeout(() => { const t = document.getElementById('sec-j6'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }, 60); });
   wrap.append(more);
   return wrap;
 };
+// GROW-410 (live 27 Dec 2026): typing an address in chat opens the address screen. Days count once every customer has had a full day to book.
+const GL_410 = '2026-12-27';
+dash.calc('gl_grow410', {
+  title: 'Goal 1 feature: address typed in chat (GROW-410), before and since release',
+  description: 'Customers who typed their address in chat: share with the booking confirmed within 1 day and the address saved within 30 minutes, 18–26 Dec 2026 against the days since 27 Dec. Leaves out today and yesterday.',
+  inputs: ['goal_grow410'],
+  fn: (rows) => {
+    if (!rows.length) return [];
+    const end = glAddDays(glToday(), -1), agg = (rs) => ({ n: d3.sum(rs, (r) => r.TYPED), open: d3.sum(rs, (r) => r.AUTO_OPENED), saved: d3.sum(rs, (r) => r.SAVED_30M), booked: d3.sum(rs, (r) => r.BOOKED_1D) });
+    const post = rows.filter((r) => r.DAY >= GL_410 && r.DAY < end), b = agg(rows.filter((r) => r.DAY < GL_410)), a = agg(post);
+    return [{ days: post.length, last_day: d3.max(post, (r) => r.DAY) || null, before_n: b.n, before_booked: b.booked, before_saved: b.saved, after_n: a.n, after_booked: a.booked, after_saved: a.saved, after_open: a.open, ...glSigCols('sig', glZProp(b.booked, b.n, a.booked, a.n)) }];
+  },
+});
+const glGrow410 = () => {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const fs = d3.utcFormat('%-d %b'), p = d3.utcParse('%Y-%m-%d'), wrap = el('div', 'gl-rel');
+  const d = glData('gl_grow410')[0], early = !d || d.after_n < 700;
+  const head = el('div', 'gl-rel-head');
+  head.append(el('span', 'gl-rel-eyebrow', 'Feature released for this goal'), el('span', 'st-pill live', early ? 'Live · early read' : 'Live'));
+  const name = el('p', 'gl-rel-name'), a = el('a', null, 'GROW-410 · Typing the address in chat opens the address screen');
+  a.href = 'https://linear.app/wiom-reset/issue/GROW-410'; a.target = '_blank'; a.rel = 'noopener'; name.append(a);
+  wrap.append(head, name);
+  if (!d) { wrap.append(el('p', 'gl-rel-note', dash.data('gl_grow410').status === 'error' ? 'Couldn’t load the release numbers.' : 'Loading…')); return wrap; }
+  wrap.append(el('p', 'gl-rel-date', `Released 27 Dec 2026 · ${d.days} full day${d.days === 1 ? '' : 's'} counted`));
+  if (!d.after_n) { wrap.append(el('p', 'gl-rel-note', 'No settled days since release yet.')); return wrap; }
+  const b = d.before_booked / d.before_n, n = d.after_booked / d.after_n, pts = (n - b) * 100, better = pts > 0, sig = glSigGet(d, 'sig');
+  const hero = el('div', `gl-rel-hero${better && sig && sig.sig ? ' up' : ''}`);
+  hero.append(el('b', 'st-num', `${pts >= 0 ? '+' : '−'}${Math.abs(pts).toFixed(1)} pts booked`), el('span', null, 'Customers who typed their address in chat and had the booking confirmed within 1 day.'));
+  const tiles = el('div', 'gl-rel-tiles');
+  const tile = (k, v, sub, cls) => { const t = el('div', cls ? `gl-rel-tile ${cls}` : 'gl-rel-tile'); t.append(el('span', null, k), el('b', 'st-num', v), el('small', null, sub)); return t; };
+  tiles.append(tile('Before · 18–26 Dec', glPct(b), `booked · ${glN(d.before_booked)} of ${glN(d.before_n)}`), el('span', 'gl-rel-arrow', '→'), tile(`Since · 27 Dec–${fs(p(d.last_day))}`, glPct(n), `booked · ${glN(d.after_booked)} of ${glN(d.after_n)}`, better ? 'new' : ''));
+  const meta = el('dl', 'st-meta');
+  const row = (k, v) => meta.append(el('dt', null, k), el('dd', 'st-num', v));
+  row('Address saved within 30 min', `${glPct(d.before_saved / d.before_n)} → ${glPct(d.after_saved / d.after_n)}`);
+  row('Address screen opened by itself', `${glN(d.after_open)} of ${glN(d.after_n)}`);
+  wrap.append(hero, tiles, meta, glSigBox([[`${pts >= 0 ? '+' : '−'}${Math.abs(pts).toFixed(1)} pts booked`, sig, 'the change since GROW-410']]));
+  wrap.append(el('p', 'gl-rel-note', 'Covers only customers who type their address in chat, about 50 a day. Today and yesterday are left out, so everyone counted has had a full day to book.'));
+  return wrap;
+};
 dash.draw('gl_calls', (box) => {
   const r = glData('gl_calls_month')[0];
   if (!r) { box.textContent = dash.data('gl_calls_month').status === 'error' ? 'Couldn’t load calls.' : 'Loading…'; return; }
-  const done = Math.max(0, (GL_BASE.ds_calls - r.projected) / (GL_BASE.ds_calls - r.target));
-  const ok = r.projected <= r.target;
+  const ok = r.rate <= r.target, r1 = (v) => v.toFixed(1), day = Number(r.last_day.slice(8)), mon = glMonthName(r.month).split(' ')[0];
   glCard(box, {
     id: 'Goal 2', pill: ok ? 'ok' : 'wait', pillText: ok ? 'On goal' : 'In progress',
-    title: 'Calls to Wiom after the engineer is assigned', what: 'Customer calls to Wiom support between engineer assignment and installation.',
-    big: glN(r.so_far_now), bigLbl: `calls so far in ${glMonthName(r.month).split(' ')[0]} (1st to now) · goal ${glN(r.target)} a month`, done,
-    capL: `October ${glN(GL_BASE.ds_calls)}`, capR: `Goal ${glN(r.target)} (${glSigned(r.target_change)})`,
-    meta: [['Projected for the full month', glN(r.projected)], ['Change vs October (projected)', glSigned(r.change_vs_oct)], [`Projection based on`, `${glN(r.so_far)} calls in ${r.days_counted} full days`], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', `${glN(r.csp_missed)} (${glPct(r.csp_calls ? r.csp_missed / r.csp_calls : null, 0)} of calls to the engineer)`],
-      ['Change vs October statistically significant?', glSigText(glSigGet(r, 'sig'))]],
+    title: 'Calls to Wiom after the engineer is assigned', what: 'Customer calls to Wiom support between engineer assignment and installation, for every 100 bookings confirmed.',
+    big: r1(r.rate), bigLbl: `calls per 100 bookings, 1–${day} ${mon} · goal ${r1(r.target)}`, done: Math.max(0, r.done),
+    capL: `15 Oct–15 Nov ${r1(r.base_rate)}`, capR: `Goal ${r1(r.target)} (${glSigned(-GL_BASE.calls_cut)})`,
+    meta: [['Change vs 15 Oct–15 Nov', glSigned(r.change)], ['Way to goal covered', glPct(Math.max(0, r.done), 0)], [`Calls to Wiom, 1–${day} ${mon}`, glN(r.calls)], ['Bookings confirmed, same days', glN(r.booked)],
+      ['Calls the goal allows for these bookings', glN(r.allowed)], ['Share of calls to the engineer', glPct(r.share_to_csp, 0)], ['Engineer didn’t pick up', `${glN(r.csp_missed)} (${glPct(r.csp_calls ? r.csp_missed / r.csp_calls : null, 0)} of calls to the engineer)`],
+      ['Change statistically significant?', glSigText(glSigGet(r, 'sig'))]],
   });
-  if (glSigGet(r, 'sig')) box.querySelector('.st-meta').after(glSigBox([[`${glSigned(r.change_vs_oct)} vs October`, glSigGet(r, 'sig'), 'the change in calls per day against October']]));
+  if (glSigGet(r, 'sig')) box.querySelector('.st-meta').after(glSigBox([[`${glSigned(r.change)} vs 15 Oct–15 Nov`, glSigGet(r, 'sig'), 'the change in calls per 100 bookings']]));
   box.append(glCallsRelease(false));
 });
 dash.draw('gl_calls_detail', (box) => { box.replaceChildren(glCallsRelease(true)); });

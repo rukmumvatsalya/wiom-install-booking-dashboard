@@ -1,0 +1,16 @@
+{
+ "title": "Bookings confirmed per day",
+ "description": "Per day (IST): customers whose booking was confirmed. Used for Goal 2, calls to Wiom per 100 bookings.",
+ "langs": {
+  "sql": "sql"
+ },
+ "source": {
+  "kind": "call",
+  "connector": "Metabase",
+  "tool": "execute_sql",
+  "args": {
+   "database_id": 113,
+   "sql": "-- Customers with a booking confirmed, per day (IST). Test numbers dropped.\nSELECT TO_VARCHAR(DATE(DATEADD('second', 19800, added_time)), 'YYYY-MM-DD') AS DAY, COUNT(DISTINCT mobile) AS CONFIRMED\nFROM PROD_DB.PUBLIC.BOOKINGVANILLA_AUDIT\nWHERE event_name = 'booking_confirmed' AND mobile > '5999999999' AND added_time >= '2026-09-30 18:30:00'\nGROUP BY 1 ORDER BY 1"
+  }
+ }
+}
